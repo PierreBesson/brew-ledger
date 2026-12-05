@@ -6,14 +6,16 @@ import androidx.lifecycle.viewModelScope
 import com.brewledger.app.data.BeanStorageState
 import com.brewledger.app.data.BrewEntryEntity
 import com.brewledger.app.data.BrewMath
+import com.brewledger.app.data.BrewMode
 import com.brewledger.app.data.BrewRepository
 import com.brewledger.app.data.CoffeeBeanEntity
 import com.brewledger.app.data.DrinkType
 import com.brewledger.app.data.EquipmentProfileEntity
 import com.brewledger.app.data.ExtractionLevel
+import com.brewledger.app.data.FilterDripper
+import com.brewledger.app.data.FilterPaper
 import com.brewledger.app.data.MilkType
 import com.brewledger.app.data.PressureProfile
-import com.brewledger.app.data.RoastLevel
 import com.brewledger.app.data.ShotStyle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,27 +34,35 @@ enum class LedgerFilter {
     ALL, FAVORITES, DIALED_IN
 }
 
+enum class LedgerMethodFilter(val label: String) {
+    ALL("All Methods"),
+    ESPRESSO("Espresso"),
+    FILTER("Filter")
+}
+
 enum class TimerPhase {
     IDLE, PRE_INFUSION, EXTRACTING, DONE
 }
 
 data class ActiveBrewState(
+    val brewMode: BrewMode = BrewMode.ESPRESSO,
     val selectedBeanId: Long? = null,
     val customCoffeeName: String = "",
-    val shotStyle: ShotStyle = ShotStyle.CLASSIC_9_BAR,
-    val pressureProfile: PressureProfile = PressureProfile.BAR_9,
+    val shotStyle: ShotStyle = ShotStyle.SUBSTANCE_BLOOMING,
+    val pressureProfile: PressureProfile = PressureProfile.BLOOMING,
     val drinkType: DrinkType = DrinkType.ESPRESSO,
     val milkType: MilkType = MilkType.FRESH_WHOLE,
-    val grindSize: String = "15.0",
-    val doseGrams: Double = 18.0,
-    val yieldGrams: Double = 36.0,
-    val preInfusionSeconds: Double = 4.0,
+    val filterDripper: FilterDripper = FilterDripper.HARIO_V60_01,
+    val filterPaper: FilterPaper = FilterPaper.CAFEC_ABACA,
+    val pourCount: Int = 5,
+    val grindSize: String = "17.0",
+    val doseGrams: Double = 20.0,
+    val yieldGrams: Double = 54.0,
+    val preInfusionSeconds: Double = 18.0,
     val timeSeconds: Double = 28.0,
-    val temperatureCelsius: Double = 93.0,
-    val paperFilter: Boolean = false,
-    val puckScreen: Boolean = true,
+    val temperatureCelsius: Double = 91.0,
     val frozenDose: Boolean = false,
-    val puckPrepTags: Set<String> = setOf("WDT"),
+    val puckPrepTags: Set<String> = setOf("Hog"),
     val extractionLevel: ExtractionLevel = ExtractionLevel.BALANCED,
     val sweetness: Int = 0,
     val clarity: Int = 0,
@@ -82,6 +92,7 @@ data class ActiveBrewState(
 data class LedgerUiState(
     val searchQuery: String = "",
     val filter: LedgerFilter = LedgerFilter.ALL,
+    val methodFilter: LedgerMethodFilter = LedgerMethodFilter.ALL,
     val selectedBeanFilterId: Long? = null
 )
 
@@ -120,6 +131,12 @@ class BrewLedgerViewModel(
                 LedgerFilter.FAVORITES -> brew.isFavorite
                 LedgerFilter.DIALED_IN -> brew.isDialedIn
             }
+            val brewMode = BrewMode.fromNameOrDefault(brew.brewMethod)
+            val matchesMethod = when (filterState.methodFilter) {
+                LedgerMethodFilter.ALL -> true
+                LedgerMethodFilter.ESPRESSO -> brewMode == BrewMode.ESPRESSO
+                LedgerMethodFilter.FILTER -> brewMode == BrewMode.FILTER
+            }
             val matchesBean = filterState.selectedBeanFilterId == null ||
                 brew.coffeeBeanId == filterState.selectedBeanFilterId
             val query = filterState.searchQuery.trim().lowercase()
@@ -130,7 +147,7 @@ class BrewLedgerViewModel(
                 brew.dryAromaNotes.lowercase().contains(query) ||
                 brew.cooledNotes.lowercase().contains(query) ||
                 brew.grindSize.lowercase().contains(query)
-            matchesFilter && matchesBean && matchesQuery
+            matchesFilter && matchesMethod && matchesBean && matchesQuery
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -152,118 +169,165 @@ class BrewLedgerViewModel(
         _snackbarMessage.value = null
     }
 
+    fun toggleBrewMode() {
+        val next = if (_activeBrew.value.brewMode == BrewMode.ESPRESSO) {
+            BrewMode.FILTER
+        } else {
+            BrewMode.ESPRESSO
+        }
+        setBrewMode(next)
+    }
+
+    fun setBrewMode(mode: BrewMode) {
+        if (_activeBrew.value.brewMode == mode) return
+        stopTimerInternal(resetElapsed = true)
+        if (mode == BrewMode.FILTER) {
+            // Joachim Morceau's Substance Café V60 defaults: 12g / 200g / 91°C / 5 pours / 3:00-3:15
+            _activeBrew.update {
+                it.copy(
+                    brewMode = BrewMode.FILTER,
+                    grindSize = "19.0",
+                    doseGrams = 12.0,
+                    yieldGrams = 200.0,
+                    temperatureCelsius = 91.0,
+                    pourCount = 5,
+                    timeSeconds = 190.0,
+                    filterDripper = FilterDripper.HARIO_V60_01,
+                    filterPaper = FilterPaper.CAFEC_ABACA,
+                    showStirReminder = false,
+                    loadedFromLabel = "Joachim V60 preset • 12g / 200g • 5 pours"
+                )
+            }
+        } else {
+            // User's preferred Substance Bloom espresso defaults
+            _activeBrew.update {
+                it.copy(
+                    brewMode = BrewMode.ESPRESSO,
+                    shotStyle = ShotStyle.SUBSTANCE_BLOOMING,
+                    pressureProfile = PressureProfile.BLOOMING,
+                    drinkType = DrinkType.ESPRESSO,
+                    grindSize = "17.0",
+                    doseGrams = 20.0,
+                    yieldGrams = 54.0,
+                    preInfusionSeconds = 18.0,
+                    timeSeconds = 28.0,
+                    temperatureCelsius = 91.0,
+                    showStirReminder = false,
+                    loadedFromLabel = "Substance Bloom espresso defaults"
+                )
+            }
+        }
+    }
+
     fun selectBeanForBrewing(bean: CoffeeBeanEntity, autoLoadRecipe: Boolean = true) {
         viewModelScope.launch {
+            val currentMode = _activeBrew.value.brewMode
             val dialedIn = if (autoLoadRecipe) repository.getDialedInBrewForBean(bean.id) else null
             val latest = if (autoLoadRecipe && dialedIn == null) {
                 repository.getLatestBrewForBean(bean.id)
             } else {
                 null
             }
-            val template = dialedIn ?: latest
+            val candidate = dialedIn ?: latest
+            val template = candidate?.takeIf { BrewMode.fromNameOrDefault(it.brewMethod) == currentMode }
 
             stopTimerInternal(resetElapsed = true)
 
             if (template != null) {
-                val parsedTags = template.puckPrepTags
-                    .split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .toSet()
-                _activeBrew.update {
-                    it.copy(
-                        selectedBeanId = bean.id,
-                        customCoffeeName = bean.name,
-                        shotStyle = ShotStyle.fromNameOrDefault(template.shotStyle),
-                        pressureProfile = PressureProfile.fromNameOrDefault(template.pressureProfile),
-                        drinkType = DrinkType.fromNameOrDefault(template.drinkType),
-                        milkType = MilkType.fromNameOrDefault(template.milkType)
-                            .takeIf { m -> m != MilkType.NONE } ?: MilkType.FRESH_WHOLE,
-                        grindSize = template.grindSize,
-                        doseGrams = template.doseGrams,
-                        yieldGrams = template.yieldGrams,
-                        preInfusionSeconds = template.preInfusionSeconds,
-                        timeSeconds = template.timeSeconds,
-                        temperatureCelsius = template.temperatureCelsius,
-                        paperFilter = template.paperFilter,
-                        puckScreen = template.puckScreen,
-                        frozenDose = template.frozenDose,
-                        puckPrepTags = parsedTags,
-                        extractionLevel = ExtractionLevel.BALANCED,
-                        sweetness = 0,
-                        clarity = 0,
-                        acidity = 0,
-                        body = 0,
-                        isFavorite = false,
-                        isDialedIn = false,
-                        dryAromaNotes = "",
-                        tastingNotes = "",
-                        cooledNotes = "",
-                        tdsInput = "",
-                        showStirReminder = false,
-                        loadedFromLabel = if (dialedIn != null) "Loaded Dialed-In recipe" else "Loaded last shot"
-                    )
-                }
+                applyTemplateToState(template, bean.id, bean.name, if (dialedIn != null) "Loaded Dialed-In recipe" else "Loaded last brew")
             } else {
-                val roast = RoastLevel.fromNameOrDefault(bean.roastLevel)
                 val isFrozenBag = BeanStorageState.fromNameOrDefault(bean.storageState) == BeanStorageState.FROZEN
-                val suggestedStyle = if (roast == RoastLevel.ULTRA_LIGHT || roast == RoastLevel.LIGHT) {
-                    ShotStyle.SUBSTANCE_BLOOMING
+                if (currentMode == BrewMode.FILTER) {
+                    _activeBrew.update {
+                        it.copy(
+                            selectedBeanId = bean.id,
+                            customCoffeeName = bean.name,
+                            grindSize = "19.0",
+                            doseGrams = 12.0,
+                            yieldGrams = 200.0,
+                            temperatureCelsius = 91.0,
+                            pourCount = 5,
+                            timeSeconds = 190.0,
+                            frozenDose = isFrozenBag,
+                            dryAromaNotes = "",
+                            tastingNotes = "",
+                            cooledNotes = "",
+                            tdsInput = "",
+                            sweetness = 0,
+                            clarity = 0,
+                            acidity = 0,
+                            body = 0,
+                            isFavorite = false,
+                            isDialedIn = false,
+                            showStirReminder = false,
+                            loadedFromLabel = "Joachim V60 preset • 12g / 200g • 5 pours"
+                        )
+                    }
                 } else {
-                    ShotStyle.CLASSIC_9_BAR
-                }
-                _activeBrew.update {
-                    it.copy(
-                        selectedBeanId = bean.id,
-                        customCoffeeName = bean.name,
-                        shotStyle = suggestedStyle,
-                        pressureProfile = suggestedStyle.defaultPressure,
-                        yieldGrams = BrewMath.yieldForRatio(it.doseGrams, suggestedStyle.defaultRatio),
-                        preInfusionSeconds = suggestedStyle.defaultPreInfusionSec,
-                        temperatureCelsius = roast.recommendedTempC,
-                        frozenDose = isFrozenBag,
-                        dryAromaNotes = "",
-                        tastingNotes = "",
-                        cooledNotes = "",
-                        tdsInput = "",
-                        sweetness = 0,
-                        clarity = 0,
-                        acidity = 0,
-                        body = 0,
-                        isFavorite = false,
-                        isDialedIn = false,
-                        showStirReminder = false,
-                        loadedFromLabel = "Fresh bag — ${roast.label} (${suggestedStyle.shortLabel} preset)"
-                    )
+                    _activeBrew.update {
+                        it.copy(
+                            selectedBeanId = bean.id,
+                            customCoffeeName = bean.name,
+                            shotStyle = ShotStyle.SUBSTANCE_BLOOMING,
+                            pressureProfile = PressureProfile.BLOOMING,
+                            drinkType = DrinkType.ESPRESSO,
+                            grindSize = "17.0",
+                            doseGrams = 20.0,
+                            yieldGrams = 54.0,
+                            preInfusionSeconds = 18.0,
+                            timeSeconds = 28.0,
+                            temperatureCelsius = 91.0,
+                            frozenDose = isFrozenBag,
+                            dryAromaNotes = "",
+                            tastingNotes = "",
+                            cooledNotes = "",
+                            tdsInput = "",
+                            sweetness = 0,
+                            clarity = 0,
+                            acidity = 0,
+                            body = 0,
+                            isFavorite = false,
+                            isDialedIn = false,
+                            showStirReminder = false,
+                            loadedFromLabel = "Substance Bloom preset • 20g → 54g • 91°C"
+                        )
+                    }
                 }
             }
         }
     }
 
-    fun loadBrewIntoTracker(entry: BrewEntryEntity) {
-        stopTimerInternal(resetElapsed = true)
+    private fun applyTemplateToState(
+        entry: BrewEntryEntity,
+        beanId: Long?,
+        coffeeName: String,
+        label: String
+    ) {
         val parsedTags = entry.puckPrepTags
             .split(",")
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .toSet()
+        val entryMode = BrewMode.fromNameOrDefault(entry.brewMethod)
         _activeBrew.update {
             it.copy(
-                selectedBeanId = entry.coffeeBeanId,
-                customCoffeeName = entry.coffeeNameSnapshot,
+                brewMode = entryMode,
+                selectedBeanId = beanId,
+                customCoffeeName = coffeeName,
                 shotStyle = ShotStyle.fromNameOrDefault(entry.shotStyle),
                 pressureProfile = PressureProfile.fromNameOrDefault(entry.pressureProfile),
                 drinkType = DrinkType.fromNameOrDefault(entry.drinkType),
                 milkType = MilkType.fromNameOrDefault(entry.milkType)
                     .takeIf { m -> m != MilkType.NONE } ?: MilkType.FRESH_WHOLE,
+                filterDripper = FilterDripper.fromNameOrDefault(entry.dripper),
+                filterPaper = FilterPaper.fromNameOrDefault(entry.filterPaper),
+                pourCount = if (entry.pourCount > 0) entry.pourCount else 5,
                 grindSize = entry.grindSize,
                 doseGrams = entry.doseGrams,
                 yieldGrams = entry.yieldGrams,
                 preInfusionSeconds = entry.preInfusionSeconds,
                 timeSeconds = entry.timeSeconds,
                 temperatureCelsius = entry.temperatureCelsius,
-                paperFilter = entry.paperFilter,
-                puckScreen = entry.puckScreen,
                 frozenDose = entry.frozenDose,
                 puckPrepTags = parsedTags,
                 extractionLevel = ExtractionLevel.fromNameOrDefault(entry.extractionLevel),
@@ -278,9 +342,14 @@ class BrewLedgerViewModel(
                 cooledNotes = "",
                 tdsInput = "",
                 showStirReminder = false,
-                loadedFromLabel = "Loaded from Ledger"
+                loadedFromLabel = label
             )
         }
+    }
+
+    fun loadBrewIntoTracker(entry: BrewEntryEntity) {
+        stopTimerInternal(resetElapsed = true)
+        applyTemplateToState(entry, entry.coffeeBeanId, entry.coffeeNameSnapshot, "Loaded from Ledger")
         _snackbarMessage.value = "Recipe loaded into Brew tracker"
     }
 
@@ -307,6 +376,18 @@ class BrewLedgerViewModel(
         _activeBrew.update { it.copy(milkType = milk) }
     }
 
+    fun selectFilterDripper(dripper: FilterDripper) {
+        _activeBrew.update { it.copy(filterDripper = dripper) }
+    }
+
+    fun selectFilterPaper(paper: FilterPaper) {
+        _activeBrew.update { it.copy(filterPaper = paper) }
+    }
+
+    fun updatePourCount(count: Int) {
+        _activeBrew.update { it.copy(pourCount = count.coerceIn(1, 8)) }
+    }
+
     fun updateGrindSize(value: String) {
         _activeBrew.update { it.copy(grindSize = value) }
     }
@@ -320,12 +401,13 @@ class BrewLedgerViewModel(
     }
 
     fun updateDose(grams: Double) {
-        val clamped = ((grams.coerceIn(5.0, 40.0)) * 10.0).roundToInt() / 10.0
+        val clamped = ((grams.coerceIn(5.0, 50.0)) * 10.0).roundToInt() / 10.0
         _activeBrew.update { it.copy(doseGrams = clamped) }
     }
 
     fun updateYield(grams: Double) {
-        val clamped = ((grams.coerceIn(5.0, 180.0)) * 10.0).roundToInt() / 10.0
+        val maxYield = if (_activeBrew.value.brewMode == BrewMode.FILTER) 1000.0 else 180.0
+        val clamped = ((grams.coerceIn(5.0, maxYield)) * 10.0).roundToInt() / 10.0
         _activeBrew.update { it.copy(yieldGrams = clamped) }
     }
 
@@ -346,7 +428,8 @@ class BrewLedgerViewModel(
     }
 
     fun updateTimeSeconds(seconds: Double) {
-        val clamped = ((seconds.coerceIn(0.0, 180.0)) * 10.0).roundToInt() / 10.0
+        val maxSec = if (_activeBrew.value.brewMode == BrewMode.FILTER) 600.0 else 180.0
+        val clamped = ((seconds.coerceIn(0.0, maxSec)) * 10.0).roundToInt() / 10.0
         _activeBrew.update {
             it.copy(
                 timeSeconds = clamped,
@@ -358,14 +441,6 @@ class BrewLedgerViewModel(
     fun updateTemperature(celsius: Double) {
         val clamped = ((celsius.coerceIn(80.0, 100.0)) * 2.0).roundToInt() / 2.0
         _activeBrew.update { it.copy(temperatureCelsius = clamped) }
-    }
-
-    fun togglePaperFilter() {
-        _activeBrew.update { it.copy(paperFilter = !it.paperFilter) }
-    }
-
-    fun togglePuckScreen() {
-        _activeBrew.update { it.copy(puckScreen = !it.puckScreen) }
     }
 
     fun toggleFrozenDose() {
@@ -430,17 +505,48 @@ class BrewLedgerViewModel(
         _activeBrew.update { it.copy(showStirReminder = false) }
     }
 
-    /**
-     * 2-stage timer:
-     * IDLE / DONE -> Start Pre-Infusion / Bloom
-     * PRE_INFUSION -> Mark First Drop (switches to Extracting)
-     * EXTRACTING -> Stop Shot (shows Substance stir & cool reminder)
-     */
     fun primaryTimerAction() {
-        when (_activeBrew.value.timerPhase) {
+        val state = _activeBrew.value
+        if (state.brewMode == BrewMode.FILTER) {
+            if (state.isTimerRunning) {
+                stopShotTimer()
+            } else {
+                startFilterTimer()
+            }
+            return
+        }
+
+        when (state.timerPhase) {
             TimerPhase.IDLE, TimerPhase.DONE -> startPreInfusionTimer()
             TimerPhase.PRE_INFUSION -> markFirstDrop()
             TimerPhase.EXTRACTING -> stopShotTimer()
+        }
+    }
+
+    private fun startFilterTimer() {
+        val startOffset = if (_activeBrew.value.timerPhase == TimerPhase.DONE) 0L else _activeBrew.value.timerElapsedMillis
+        timerBaseMillis = System.currentTimeMillis() - startOffset
+        _activeBrew.update {
+            it.copy(
+                timerPhase = TimerPhase.EXTRACTING,
+                timerElapsedMillis = startOffset,
+                timeSeconds = ((startOffset / 100.0).roundToInt()) / 10.0,
+                showStirReminder = false
+            )
+        }
+        timerJob?.cancel()
+        timerJob = viewModelScope.launch {
+            while (true) {
+                val elapsed = System.currentTimeMillis() - timerBaseMillis
+                val seconds = ((elapsed / 100.0).roundToInt()) / 10.0
+                _activeBrew.update { state ->
+                    state.copy(
+                        timerElapsedMillis = elapsed,
+                        timeSeconds = seconds
+                    )
+                }
+                delay(100L)
+            }
         }
     }
 
@@ -502,7 +608,7 @@ class BrewLedgerViewModel(
         stopTimerInternal(resetElapsed = true)
         _activeBrew.update {
             it.copy(
-                preInfusionSeconds = 0.0,
+                preInfusionSeconds = if (it.brewMode == BrewMode.ESPRESSO) 0.0 else it.preInfusionSeconds,
                 timeSeconds = 0.0,
                 showStirReminder = false
             )
@@ -524,6 +630,7 @@ class BrewLedgerViewModel(
         val state = _activeBrew.value
         val selectedBean = allBeans.value.firstOrNull { it.id == state.selectedBeanId }
         val equip = equipment.value
+        val isFilter = state.brewMode == BrewMode.FILTER
 
         stopTimerInternal(resetElapsed = true)
 
@@ -534,22 +641,26 @@ class BrewLedgerViewModel(
 
         val entry = BrewEntryEntity(
             coffeeBeanId = selectedBean?.id,
-            coffeeNameSnapshot = selectedBean?.name ?: state.customCoffeeName.ifBlank { "House Espresso" },
+            coffeeNameSnapshot = selectedBean?.name ?: state.customCoffeeName.ifBlank { "House Coffee" },
             roasterSnapshot = selectedBean?.roaster.orEmpty(),
+            brewMethod = state.brewMode.name,
             shotStyle = state.shotStyle.name,
             pressureProfile = state.pressureProfile.name,
-            drinkType = state.drinkType.name,
-            milkType = if (state.drinkType.usesMilk) state.milkType.name else MilkType.NONE.name,
+            drinkType = if (isFilter) DrinkType.ESPRESSO.name else state.drinkType.name,
+            milkType = if (!isFilter && state.drinkType.usesMilk) state.milkType.name else MilkType.NONE.name,
+            pourCount = if (isFilter) state.pourCount else 0,
+            dripper = if (isFilter) state.filterDripper.label else "",
+            filterPaper = if (isFilter) state.filterPaper.label else "",
             grindSize = state.grindSize.ifBlank { "—" },
             doseGrams = state.doseGrams,
             yieldGrams = state.yieldGrams,
-            preInfusionSeconds = state.preInfusionSeconds,
+            preInfusionSeconds = if (isFilter) 30.0 else state.preInfusionSeconds,
             timeSeconds = state.timeSeconds,
             temperatureCelsius = state.temperatureCelsius,
-            paperFilter = state.paperFilter,
-            puckScreen = state.puckScreen,
+            paperFilter = false,
+            puckScreen = false,
             frozenDose = state.frozenDose,
-            puckPrepTags = state.puckPrepTags.joinToString(","),
+            puckPrepTags = if (isFilter) "High Agitation Spirals" else state.puckPrepTags.joinToString(","),
             extractionLevel = state.extractionLevel.name,
             sweetness = state.sweetness,
             clarity = state.clarity,
@@ -562,9 +673,9 @@ class BrewLedgerViewModel(
             cooledNotes = state.cooledNotes.trim(),
             tdsPercent = state.parsedTds,
             extractionYieldPercent = state.computedEyPercent,
-            machineSnapshot = equip?.machine.orEmpty(),
+            machineSnapshot = if (isFilter) state.filterDripper.label else equip?.machine.orEmpty(),
             grinderSnapshot = equip?.grinder.orEmpty(),
-            basketSnapshot = equip?.basket.orEmpty(),
+            basketSnapshot = if (isFilter) state.filterPaper.label else equip?.basket.orEmpty(),
             waterSnapshot = waterLabel,
             createdAt = System.currentTimeMillis()
         )
@@ -585,13 +696,13 @@ class BrewLedgerViewModel(
                     isDialedIn = false,
                     timerElapsedMillis = 0L,
                     showStirReminder = false,
-                    loadedFromLabel = "Shot logged • ready for next pull"
+                    loadedFromLabel = if (isFilter) "Filter brew logged • ready for next pour" else "Shot logged • ready for next pull"
                 )
             }
-            _snackbarMessage.value = if (entry.isDialedIn) {
-                "Dialed-in shot saved to Ledger ✓"
-            } else {
-                "Shot logged to Ledger"
+            _snackbarMessage.value = when {
+                entry.isDialedIn -> "Dialed-in ${state.brewMode.label.lowercase()} saved ✓"
+                isFilter -> "Filter brew logged to Ledger"
+                else -> "Espresso shot logged to Ledger"
             }
         }
     }
@@ -602,6 +713,10 @@ class BrewLedgerViewModel(
 
     fun setLedgerFilter(filter: LedgerFilter) {
         _ledgerState.update { it.copy(filter = filter) }
+    }
+
+    fun setLedgerMethodFilter(methodFilter: LedgerMethodFilter) {
+        _ledgerState.update { it.copy(methodFilter = methodFilter) }
     }
 
     fun setLedgerBeanFilter(beanId: Long?) {
@@ -630,7 +745,7 @@ class BrewLedgerViewModel(
     fun deleteBrewEntry(entry: BrewEntryEntity) {
         viewModelScope.launch {
             repository.deleteBrew(entry)
-            _snackbarMessage.value = "Shot removed from Ledger"
+            _snackbarMessage.value = "Brew removed from Ledger"
         }
     }
 

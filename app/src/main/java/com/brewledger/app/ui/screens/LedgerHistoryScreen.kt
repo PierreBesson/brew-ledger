@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.brewledger.app.data.BrewEntryEntity
 import com.brewledger.app.data.BrewMath
+import com.brewledger.app.data.BrewMode
 import com.brewledger.app.data.CoffeeBeanEntity
 import com.brewledger.app.data.DrinkType
 import com.brewledger.app.data.ExtractionLevel
@@ -62,6 +63,7 @@ import com.brewledger.app.data.MilkType
 import com.brewledger.app.data.PressureProfile
 import com.brewledger.app.data.ShotStyle
 import com.brewledger.app.ui.LedgerFilter
+import com.brewledger.app.ui.LedgerMethodFilter
 import com.brewledger.app.ui.LedgerUiState
 import com.brewledger.app.ui.theme.DialedInGreen
 import com.brewledger.app.ui.theme.GoldStarColor
@@ -78,6 +80,7 @@ fun LedgerHistoryScreen(
     uiState: LedgerUiState,
     onSearchChange: (String) -> Unit,
     onFilterChange: (LedgerFilter) -> Unit,
+    onMethodFilterChange: (LedgerMethodFilter) -> Unit,
     onBeanFilterChange: (Long?) -> Unit,
     onToggleFavorite: (BrewEntryEntity) -> Unit,
     onToggleDialedIn: (BrewEntryEntity) -> Unit,
@@ -95,7 +98,7 @@ fun LedgerHistoryScreen(
     val previousShotById = remember(allBrews) {
         val map = mutableMapOf<Long, BrewEntryEntity>()
         allBrews
-            .groupBy { it.coffeeBeanId ?: it.coffeeNameSnapshot }
+            .groupBy { (it.coffeeBeanId ?: it.coffeeNameSnapshot).toString() + ":" + it.brewMethod }
             .values
             .forEach { beanShots ->
                 val sortedOldestFirst = beanShots.sortedBy { it.createdAt }
@@ -116,7 +119,7 @@ fun LedgerHistoryScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SummaryMetricTile("Total Shots", allBrews.size.toString(), Modifier.weight(1f))
+                SummaryMetricTile("Total Brews", allBrews.size.toString(), Modifier.weight(1f))
                 SummaryMetricTile("Dialed In", dialedInCount.toString(), Modifier.weight(1f))
                 SummaryMetricTile("Favorites", favoriteCount.toString(), Modifier.weight(1f))
             }
@@ -143,6 +146,21 @@ fun LedgerHistoryScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LedgerMethodFilter.entries.forEach { method ->
+                        FilterChip(
+                            selected = uiState.methodFilter == method,
+                            onClick = { onMethodFilterChange(method) },
+                            label = { Text(method.label) }
+                        )
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -317,6 +335,8 @@ private fun BrewLedgerCard(
 ) {
     val extraction = ExtractionLevel.fromNameOrDefault(brew.extractionLevel)
     val extractionTint = extractionColor(extraction)
+    val mode = BrewMode.fromNameOrDefault(brew.brewMethod)
+    val isFilter = mode == BrewMode.FILTER
     val style = ShotStyle.fromNameOrDefault(brew.shotStyle)
     val drink = DrinkType.fromNameOrDefault(brew.drinkType)
     val milk = MilkType.fromNameOrDefault(brew.milkType)
@@ -351,9 +371,14 @@ private fun BrewLedgerCard(
                     )
                     val meta = buildList {
                         if (brew.roasterSnapshot.isNotBlank()) add(brew.roasterSnapshot)
-                        add(style.shortLabel)
-                        if (drink.usesMilk) {
-                            add(if (milk != MilkType.NONE) "${drink.label} (${milk.label})" else drink.label)
+                        if (isFilter) {
+                            add(brew.dripper.ifBlank { "Filter" })
+                            if (brew.pourCount > 0) add("${brew.pourCount} pours")
+                        } else {
+                            add(style.shortLabel)
+                            if (drink.usesMilk) {
+                                add(if (milk != MilkType.NONE) "${drink.label} (${milk.label})" else drink.label)
+                            }
                         }
                         add(formatLedgerTimestamp(brew.createdAt))
                     }.joinToString(" • ")
@@ -402,15 +427,16 @@ private fun BrewLedgerCard(
                 ) {
                     LedgerStatColumn("GRIND", brew.grindSize)
                     LedgerStatColumn(
-                        "DOSE → YIELD",
+                        if (isFilter) "DOSE → WATER" else "DOSE → YIELD",
                         "${BrewMath.formatGrams(brew.doseGrams)} → ${BrewMath.formatGrams(brew.yieldGrams)}"
                     )
                     LedgerStatColumn(
                         "TIME",
-                        if (brew.preInfusionSeconds >= 1.0) {
-                            "${BrewMath.formatSeconds(brew.preInfusionSeconds)}/${BrewMath.formatSeconds(brew.timeSeconds)}"
-                        } else {
-                            BrewMath.formatSeconds(brew.timeSeconds)
+                        when {
+                            isFilter -> BrewMath.formatMinSec(brew.timeSeconds)
+                            brew.preInfusionSeconds >= 1.0 ->
+                                "${BrewMath.formatSeconds(brew.preInfusionSeconds)}/${BrewMath.formatSeconds(brew.timeSeconds)}"
+                            else -> BrewMath.formatSeconds(brew.timeSeconds)
                         }
                     )
                     LedgerStatColumn("TEMP", BrewMath.formatTemp(brew.temperatureCelsius))
@@ -425,6 +451,11 @@ private fun BrewLedgerCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                SmallBadge(
+                    text = mode.label,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                )
                 SmallBadge(
                     text = BrewMath.formatRatio(brew.doseGrams, brew.yieldGrams),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -449,18 +480,11 @@ private fun BrewLedgerCard(
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
-                if (brew.paperFilter) {
+                if (isFilter && brew.filterPaper.isNotBlank()) {
                     SmallBadge(
-                        text = "PF",
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                if (brew.puckScreen) {
-                    SmallBadge(
-                        text = "PS",
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        text = brew.filterPaper,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (brew.isDialedIn) {

@@ -81,9 +81,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brewledger.app.data.BeanStorageState
 import com.brewledger.app.data.BrewMath
+import com.brewledger.app.data.BrewMode
 import com.brewledger.app.data.CoffeeBeanEntity
 import com.brewledger.app.data.DrinkType
 import com.brewledger.app.data.ExtractionLevel
+import com.brewledger.app.data.FilterDripper
+import com.brewledger.app.data.FilterPaper
 import com.brewledger.app.data.MilkType
 import com.brewledger.app.data.PressureProfile
 import com.brewledger.app.data.ShotStyle
@@ -109,6 +112,9 @@ fun BrewTrackerScreen(
     onSelectPressureProfile: (PressureProfile) -> Unit,
     onSelectDrinkType: (DrinkType) -> Unit,
     onSelectMilkType: (MilkType) -> Unit,
+    onSelectFilterDripper: (FilterDripper) -> Unit,
+    onSelectFilterPaper: (FilterPaper) -> Unit,
+    onUpdatePourCount: (Int) -> Unit,
     onUpdateGrindSize: (String) -> Unit,
     onStepGrindSize: (Double) -> Unit,
     onUpdateDose: (Double) -> Unit,
@@ -117,8 +123,6 @@ fun BrewTrackerScreen(
     onUpdatePreInfusion: (Double) -> Unit,
     onUpdateTime: (Double) -> Unit,
     onUpdateTemp: (Double) -> Unit,
-    onTogglePaperFilter: () -> Unit,
-    onTogglePuckScreen: () -> Unit,
     onToggleFrozenDose: () -> Unit,
     onTogglePuckPrepTag: (String) -> Unit,
     onSelectExtraction: (ExtractionLevel) -> Unit,
@@ -137,6 +141,7 @@ fun BrewTrackerScreen(
     modifier: Modifier = Modifier
 ) {
     val selectedBean = beans.firstOrNull { it.id == state.selectedBeanId }
+    val isFilter = state.brewMode == BrewMode.FILTER
     var beanMenuExpanded by remember { mutableStateOf(false) }
     var sensoryExpanded by remember { mutableStateOf(false) }
 
@@ -270,33 +275,42 @@ fun BrewTrackerScreen(
             }
         }
 
-        // Shot Style Selector (adapts timer window & ratio presets)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ShotStyle.entries.forEach { style ->
-                FilterChip(
-                    selected = state.shotStyle == style,
-                    onClick = { onSelectShotStyle(style) },
-                    label = { Text(style.label, style = MaterialTheme.typography.labelMedium) }
-                )
+        if (isFilter) {
+            // === FILTER MODE (Joachim Morceau's Substance Café 5-Pour V60 Method) ===
+            FilterPourTimerHeroCard(
+                state = state,
+                onPrimaryAction = onPrimaryTimerAction,
+                onResetTimer = onResetTimer,
+                onUpdateTime = onUpdateTime
+            )
+        } else {
+            // === ESPRESSO MODE ===
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ShotStyle.entries.forEach { style ->
+                    FilterChip(
+                        selected = state.shotStyle == style,
+                        onClick = { onSelectShotStyle(style) },
+                        label = { Text(style.label, style = MaterialTheme.typography.labelMedium) }
+                    )
+                }
             }
+
+            ShotTimerHeroCard(
+                state = state,
+                onPrimaryAction = onPrimaryTimerAction,
+                onStopTimer = onStopTimer,
+                onResetTimer = onResetTimer,
+                onUpdatePreInfusion = onUpdatePreInfusion,
+                onUpdateTime = onUpdateTime
+            )
         }
 
-        // 2-Stage Shot Timer Hero Card (Bloom / Pre-Infusion -> First Drop -> Stop)
-        ShotTimerHeroCard(
-            state = state,
-            onPrimaryAction = onPrimaryTimerAction,
-            onStopTimer = onStopTimer,
-            onResetTimer = onResetTimer,
-            onUpdatePreInfusion = onUpdatePreInfusion,
-            onUpdateTime = onUpdateTime
-        )
-
-        // Substance Café Tasting Ritual Banner (shown right after stopping a shot)
+        // Substance Café Tasting Ritual Banner
         AnimatedVisibility(visible = state.showStirReminder) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -311,13 +325,17 @@ fun BrewTrackerScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Substance Ritual: Stir & Let Cool",
+                            text = if (isFilter) "Substance V60 Ritual: Swirl & Cool" else "Substance Ritual: Stir & Let Cool",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Stir thoroughly to homogenize layers, then taste hot and again after 60s as sweetness & florals open up.",
+                            text = if (isFilter) {
+                                "Remove dripper 10s after bed clears. Taste hot, warm, and cool to follow florals & fruit."
+                            } else {
+                                "Stir thoroughly to homogenize layers, then taste hot and again after 60s as sweetness & florals open up."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -365,15 +383,26 @@ fun BrewTrackerScreen(
                 modifier = Modifier.weight(1f)
             )
             NumericStepperCard(
-                label = "YIELD",
+                label = if (isFilter) "WATER" else "YIELD",
                 valueText = BrewMath.formatGrams(state.yieldGrams),
-                onDecrement = { onUpdateYield(state.yieldGrams - 1.0) },
-                onIncrement = { onUpdateYield(state.yieldGrams + 1.0) },
+                onDecrement = { onUpdateYield(state.yieldGrams - if (isFilter) 10.0 else 1.0) },
+                onIncrement = { onUpdateYield(state.yieldGrams + if (isFilter) 10.0 else 1.0) },
                 modifier = Modifier.weight(1f)
             )
         }
 
-        // Quick Ratio Presets Row (includes modern high ratios up to 1:4)
+        if (isFilter) {
+            // Pour count stepper for Filter mode (default 5 pours per Joachim)
+            NumericStepperCard(
+                label = "POURS (JOACHIM RECO: 5 POURS)",
+                valueText = "${state.pourCount} pours",
+                onDecrement = { onUpdatePourCount(state.pourCount - 1) },
+                onIncrement = { onUpdatePourCount(state.pourCount + 1) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Quick Ratio Presets Row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -388,14 +417,26 @@ fun BrewTrackerScreen(
                 modifier = Modifier.padding(end = 4.dp)
             )
             val currentRatio = BrewMath.ratio(state.doseGrams, state.yieldGrams)
-            listOf(
-                1.5 to "1:1.5",
-                2.0 to "1:2",
-                2.5 to "1:2.5",
-                3.0 to "1:3 Bloom",
-                4.0 to "1:4 Conc."
-            ).forEach { (target, label) ->
-                val isSelected = kotlin.math.abs(currentRatio - target) < 0.08
+            val ratioPresets = if (isFilter) {
+                listOf(
+                    15.0 to "1:15",
+                    16.0 to "1:16",
+                    (200.0 / 12.0) to "1:16.7 Substance",
+                    17.0 to "1:17",
+                    18.0 to "1:18"
+                )
+            } else {
+                listOf(
+                    1.5 to "1:1.5",
+                    2.0 to "1:2",
+                    2.5 to "1:2.5",
+                    2.7 to "1:2.7",
+                    3.0 to "1:3 Bloom",
+                    4.0 to "1:4 Conc."
+                )
+            }
+            ratioPresets.forEach { (target, label) ->
+                val isSelected = kotlin.math.abs(currentRatio - target) < if (isFilter) 0.25 else 0.08
                 FilterChip(
                     selected = isSelected,
                     onClick = { onApplyRatio(target) },
@@ -404,169 +445,208 @@ fun BrewTrackerScreen(
             }
         }
 
-        // Pressure / Flow Profile & Drink / Milk Craft Card
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        if (isFilter) {
+            // Filter Gear: Dripper & Paper Filter + Frozen Dose + Ledger Marks
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Text(
-                    text = "PRESSURE / FLOW PROFILE",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    PressureProfile.entries.forEach { profile ->
-                        FilterChip(
-                            selected = state.pressureProfile == profile,
-                            onClick = { onSelectPressureProfile(profile) },
-                            label = { Text(profile.label) }
-                        )
-                    }
-                }
-
-                Text(
-                    text = "DRINK & MILK CRAFT",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    DrinkType.entries.forEach { drink ->
-                        FilterChip(
-                            selected = state.drinkType == drink,
-                            onClick = { onSelectDrinkType(drink) },
-                            label = { Text(drink.label) }
-                        )
-                    }
-                }
-
-                AnimatedVisibility(visible = state.drinkType.usesMilk) {
+                    Text(
+                        text = "DRIPPER",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        MilkType.entries.filter { it != MilkType.NONE }.forEach { milk ->
+                        FilterDripper.entries.forEach { dripper ->
                             FilterChip(
-                                selected = state.milkType == milk,
-                                onClick = { onSelectMilkType(milk) },
-                                label = { Text(milk.label) }
+                                selected = state.filterDripper == dripper,
+                                onClick = { onSelectFilterDripper(dripper) },
+                                label = { Text(dripper.label) }
                             )
+                        }
+                    }
+
+                    Text(
+                        text = "PAPER FILTER",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterPaper.entries.forEach { paper ->
+                            FilterChip(
+                                selected = state.filterPaper == paper,
+                                onClick = { onSelectFilterPaper(paper) },
+                                label = { Text(paper.label) }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = state.frozenDose,
+                            onClick = onToggleFrozenDose,
+                            leadingIcon = {
+                                Icon(Icons.Filled.AcUnit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text("Frozen Dose") }
+                        )
+                    }
+
+                    LedgerMarkRow(
+                        isFavorite = state.isFavorite,
+                        isDialedIn = state.isDialedIn,
+                        onToggleFavorite = onToggleFavorite,
+                        onToggleDialedIn = onToggleDialedIn
+                    )
+                }
+            }
+        } else {
+            // Espresso: Pressure / Flow Profile & Drink / Milk Craft Card
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "PRESSURE / FLOW PROFILE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PressureProfile.entries.forEach { profile ->
+                            FilterChip(
+                                selected = state.pressureProfile == profile,
+                                onClick = { onSelectPressureProfile(profile) },
+                                label = { Text(profile.label) }
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "DRINK & MILK CRAFT",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DrinkType.entries.forEach { drink ->
+                            FilterChip(
+                                selected = state.drinkType == drink,
+                                onClick = { onSelectDrinkType(drink) },
+                                label = { Text(drink.label) }
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = state.drinkType.usesMilk) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MilkType.entries.filter { it != MilkType.NONE }.forEach { milk ->
+                                FilterChip(
+                                    selected = state.milkType == milk,
+                                    onClick = { onSelectMilkType(milk) },
+                                    label = { Text(milk.label) }
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Puck Prep (PF / PS / Frozen / WDT / Blind Shaker / Hog) & Ledger Marks
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // Puck Prep (Frozen / WDT / Blind Shaker / Hog — Bottom PF & Puck Screen removed) & Ledger Marks
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Text(
-                    text = "PUCK PREP & DOSE",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    FilterChip(
-                        selected = state.paperFilter,
-                        onClick = onTogglePaperFilter,
-                        label = { Text("Bottom PF") }
+                    Text(
+                        text = "PUCK PREP & DOSE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    FilterChip(
-                        selected = state.puckScreen,
-                        onClick = onTogglePuckScreen,
-                        label = { Text("Puck Screen") }
-                    )
-                    FilterChip(
-                        selected = state.frozenDose,
-                        onClick = onToggleFrozenDose,
-                        leadingIcon = {
-                            Icon(
-                                Icons.Filled.AcUnit,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text("Frozen Dose") }
-                    )
-                    PUCK_PREP_OPTIONS.forEach { tag ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         FilterChip(
-                            selected = tag in state.puckPrepTags,
-                            onClick = { onTogglePuckPrepTag(tag) },
-                            label = { Text(tag) }
+                            selected = state.frozenDose,
+                            onClick = onToggleFrozenDose,
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Filled.AcUnit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("Frozen Dose") }
                         )
+                        PUCK_PREP_OPTIONS.forEach { tag ->
+                            FilterChip(
+                                selected = tag in state.puckPrepTags,
+                                onClick = { onTogglePuckPrepTag(tag) },
+                                label = { Text(tag) }
+                            )
+                        }
                     }
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = state.isFavorite,
-                        onClick = onToggleFavorite,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (state.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                contentDescription = null,
-                                tint = if (state.isFavorite) GoldStarColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        label = { Text("Favorite") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = state.isDialedIn,
-                        onClick = onToggleDialedIn,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (state.isDialedIn) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                                contentDescription = null,
-                                tint = if (state.isDialedIn) DialedInGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        label = { Text("Dialed In") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = DialedInGreen.copy(alpha = 0.16f)
-                        ),
-                        modifier = Modifier.weight(1f)
+                    LedgerMarkRow(
+                        isFavorite = state.isFavorite,
+                        isDialedIn = state.isDialedIn,
+                        onToggleFavorite = onToggleFavorite,
+                        onToggleDialedIn = onToggleDialedIn
                     )
                 }
             }
@@ -702,7 +782,7 @@ fun BrewTrackerScreen(
                             value = state.dryAromaNotes,
                             onValueChange = onUpdateDryAroma,
                             label = { Text("Dry Grounds Aroma") },
-                            placeholder = { Text("Smell before pulling: floral, berry, spice...") },
+                            placeholder = { Text("Smell before brewing: floral, peach, jasmine...") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -711,7 +791,7 @@ fun BrewTrackerScreen(
                             value = state.cooledNotes,
                             onValueChange = onUpdateCooledNotes,
                             label = { Text("Cooled Sip Evolution") },
-                            placeholder = { Text("How does it open up after cooling 60s?") },
+                            placeholder = { Text("How does it open up warm & cool?") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -726,7 +806,7 @@ fun BrewTrackerScreen(
                                 value = state.tdsInput,
                                 onValueChange = onUpdateTds,
                                 label = { Text("TDS % (optional)") },
-                                placeholder = { Text("e.g., 8.5") },
+                                placeholder = { Text(if (isFilter) "e.g., 1.35" else "e.g., 8.5") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 shape = RoundedCornerShape(14.dp),
@@ -762,19 +842,24 @@ fun BrewTrackerScreen(
             }
         }
 
-        // Quick Hot Sip / Tasting Notes Input
+        // Quick Tasting Notes Input
         OutlinedTextField(
             value = state.tastingNotes,
             onValueChange = onUpdateNotes,
             label = { Text("Tasting Notes & Next Adjustment") },
-            placeholder = { Text("e.g., Stirred well — sweet cassis, try +3s bloom...") },
+            placeholder = {
+                Text(
+                    if (isFilter) "e.g., Clean jasmine & peach, 3:08 drawdown..."
+                    else "e.g., Stirred well — sweet cassis, try +2s bloom..."
+                )
+            },
             minLines = 2,
             maxLines = 4,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Primary Log Shot CTA
+        // Primary Log CTA
         Button(
             onClick = onLogShot,
             modifier = Modifier
@@ -789,13 +874,314 @@ fun BrewTrackerScreen(
             Icon(Icons.Filled.CheckCircle, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Log Shot to Brew Ledger",
+                text = if (isFilter) "Log Filter Brew to Ledger" else "Log Shot to Brew Ledger",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun LedgerMarkRow(
+    isFavorite: Boolean,
+    isDialedIn: Boolean,
+    onToggleFavorite: () -> Unit,
+    onToggleDialedIn: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        FilterChip(
+            selected = isFavorite,
+            onClick = onToggleFavorite,
+            leadingIcon = {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    contentDescription = null,
+                    tint = if (isFavorite) GoldStarColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            label = { Text("Favorite") },
+            modifier = Modifier.weight(1f)
+        )
+        FilterChip(
+            selected = isDialedIn,
+            onClick = onToggleDialedIn,
+            leadingIcon = {
+                Icon(
+                    imageVector = if (isDialedIn) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = if (isDialedIn) DialedInGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            label = { Text("Dialed In") },
+            colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = DialedInGreen.copy(alpha = 0.16f)
+            ),
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun FilterPourTimerHeroCard(
+    state: ActiveBrewState,
+    onPrimaryAction: () -> Unit,
+    onResetTimer: () -> Unit,
+    onUpdateTime: (Double) -> Unit
+) {
+    val schedule = remember(state.yieldGrams, state.pourCount) {
+        BrewMath.buildJoachimPourSchedule(state.yieldGrams, state.pourCount)
+    }
+    val elapsedSec = state.timeSeconds
+    val inTargetWindow = elapsedSec in 175.0..200.0
+    val ringTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val ringProgressColor = if (inTargetWindow) DialedInGreen else MaterialTheme.colorScheme.secondary
+    val progress = (elapsedSec / 195.0).toFloat().coerceIn(0f, 1f)
+
+    val activeStepIndex = if (state.isTimerRunning || state.timerPhase == TimerPhase.DONE) {
+        schedule.indexOfLast { elapsedSec >= it.startSeconds }.coerceAtLeast(0)
+    } else {
+        -1
+    }
+    val nextStep = if (state.isTimerRunning) {
+        schedule.firstOrNull { it.startSeconds > elapsedSec }
+    } else {
+        null
+    }
+
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier.size(120.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokeWidth = 9.dp.toPx()
+                        drawArc(
+                            color = ringTrackColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = ringProgressColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * progress,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = BrewMath.formatMinSec(elapsedSec),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (state.isTimerRunning) "BREWING" else "TARGET 3:00–3:15",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (state.isTimerRunning) ringProgressColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(14.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "RATIO",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = BrewMath.formatRatio(state.doseGrams, state.yieldGrams),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "POURS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${state.pourCount} pours",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = onPrimaryAction,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 10.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (state.isTimerRunning) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (state.isTimerRunning) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (state.isTimerRunning) "Stop" else "Start Pour")
+                        }
+
+                        FilledTonalIconButton(
+                            onClick = onResetTimer,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "Reset timer",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = if (nextStep != null) {
+                            val inSec = (nextStep.startSeconds - elapsedSec).toInt().coerceAtLeast(0)
+                            "Next: Pour ${nextStep.number} (${nextStep.targetGrams}g) in ${inSec}s"
+                        } else if (state.isTimerRunning) {
+                            "Drawdown — remove dripper 10s after bed clears"
+                        } else {
+                            "Rinse paper 100g • Fast 3–4s spirals to bed edges"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (nextStep != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Live Joachim 5-Pour Schedule
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "JOACHIM POUR SCHEDULE (${BrewMath.formatGrams(state.doseGrams)} → ${BrewMath.formatGrams(state.yieldGrams)})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    schedule.forEachIndexed { idx, step ->
+                        val isCurrent = idx == activeStepIndex
+                        val isDone = activeStepIndex > idx
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (isCurrent) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                                    else Color.Transparent
+                                )
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "P${step.number} • ${BrewMath.formatMinSec(step.startSeconds.toDouble())}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                                color = when {
+                                    isCurrent -> MaterialTheme.colorScheme.onSecondaryContainer
+                                    isDone -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                            Text(
+                                text = step.note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 8.dp)
+                            )
+                            Text(
+                                text = "${step.targetGrams}g (+${step.deltaGrams}g)",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = if (isCurrent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Manual drawdown time",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallStepChip("-5s") { onUpdateTime(state.timeSeconds - 5.0) }
+                    SmallStepChip("+5s") { onUpdateTime(state.timeSeconds + 5.0) }
+                }
+            }
+        }
     }
 }
 
@@ -884,7 +1270,6 @@ private fun ShotTimerHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Circular 2-Stage Timer Ring
                 Box(
                     modifier = Modifier.size(124.dp),
                     contentAlignment = Alignment.Center
@@ -1035,7 +1420,6 @@ private fun ShotTimerHeroCard(
                 }
             }
 
-            // Manual Bloom & Total Time Nudges
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

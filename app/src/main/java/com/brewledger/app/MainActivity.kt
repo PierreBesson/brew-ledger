@@ -4,14 +4,22 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,6 +31,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -32,10 +41,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.brewledger.app.data.BrewMode
 import com.brewledger.app.ui.BrewLedgerViewModel
 import com.brewledger.app.ui.screens.BaristaGuideScreen
 import com.brewledger.app.ui.screens.BeansAndGearScreen
@@ -103,6 +117,53 @@ fun BrewLedgerApp(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
+                navigationIcon = {
+                    val isFilter = activeBrew.brewMode == BrewMode.FILTER
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isFilter) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (isFilter) MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .padding(start = 12.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { viewModel.toggleBrewMode() }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isFilter) Icons.Filled.FilterAlt else Icons.Filled.LocalCafe,
+                                contentDescription = "Switch between Espresso and Filter mode",
+                                tint = if (isFilter) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = activeBrew.brewMode.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isFilter) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
+                },
                 title = {
                     Text(
                         text = when (selectedTab) {
@@ -153,6 +214,9 @@ fun BrewLedgerApp(
                 onSelectPressureProfile = viewModel::selectPressureProfile,
                 onSelectDrinkType = viewModel::selectDrinkType,
                 onSelectMilkType = viewModel::selectMilkType,
+                onSelectFilterDripper = viewModel::selectFilterDripper,
+                onSelectFilterPaper = viewModel::selectFilterPaper,
+                onUpdatePourCount = viewModel::updatePourCount,
                 onUpdateGrindSize = viewModel::updateGrindSize,
                 onStepGrindSize = viewModel::stepGrindSize,
                 onUpdateDose = viewModel::updateDose,
@@ -161,8 +225,6 @@ fun BrewLedgerApp(
                 onUpdatePreInfusion = viewModel::updatePreInfusionSeconds,
                 onUpdateTime = viewModel::updateTimeSeconds,
                 onUpdateTemp = viewModel::updateTemperature,
-                onTogglePaperFilter = viewModel::togglePaperFilter,
-                onTogglePuckScreen = viewModel::togglePuckScreen,
                 onToggleFrozenDose = viewModel::toggleFrozenDose,
                 onTogglePuckPrepTag = viewModel::togglePuckPrepTag,
                 onSelectExtraction = viewModel::setExtractionLevel,
@@ -188,6 +250,7 @@ fun BrewLedgerApp(
                 uiState = ledgerState,
                 onSearchChange = viewModel::updateLedgerSearch,
                 onFilterChange = viewModel::setLedgerFilter,
+                onMethodFilterChange = viewModel::setLedgerMethodFilter,
                 onBeanFilterChange = viewModel::setLedgerBeanFilter,
                 onToggleFavorite = viewModel::toggleBrewFavorite,
                 onToggleDialedIn = viewModel::toggleBrewDialedIn,

@@ -8,6 +8,50 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+enum class BrewMode(val label: String) {
+    ESPRESSO("Espresso"),
+    FILTER("Filter");
+
+    companion object {
+        fun fromNameOrDefault(name: String): BrewMode =
+            entries.firstOrNull { it.name.equals(name, ignoreCase = true) || it.label.equals(name, ignoreCase = true) }
+                ?: ESPRESSO
+    }
+}
+
+enum class FilterDripper(val label: String) {
+    HARIO_V60_01("Hario V60-01"),
+    ORIGAMI("Origami"),
+    OREA("Orea Flat"),
+    KALITA("Kalita Wave"),
+    CHEMEX("Chemex");
+
+    companion object {
+        fun fromNameOrDefault(name: String): FilterDripper =
+            entries.firstOrNull { it.name == name || it.label == name } ?: HARIO_V60_01
+    }
+}
+
+enum class FilterPaper(val label: String) {
+    CAFEC_ABACA("CAFEC Abaca"),
+    HARIO("Hario Paper"),
+    SIBARIST("Sibarist Fast"),
+    KALITA_WAVE("Kalita Wave");
+
+    companion object {
+        fun fromNameOrDefault(name: String): FilterPaper =
+            entries.firstOrNull { it.name == name || it.label == name } ?: CAFEC_ABACA
+    }
+}
+
+data class PourStep(
+    val number: Int,
+    val startSeconds: Int,
+    val targetGrams: Int,
+    val deltaGrams: Int,
+    val note: String
+)
+
 enum class ExtractionLevel(
     val label: String,
     val shortLabel: String,
@@ -16,12 +60,12 @@ enum class ExtractionLevel(
     UNDER(
         label = "Under-Extracted",
         shortLabel = "Sour",
-        hint = "Sharp, hollow, or watery. Try a longer bloom, higher ratio (1:2.5–1:3), or finer grind."
+        hint = "Sharp, hollow, or watery. Try a longer bloom, higher ratio, or finer grind."
     ),
     SLIGHTLY_UNDER(
         label = "Slightly Under",
         shortLabel = "Bright",
-        hint = "Lively but slightly thin. Extend yield by 2–4g or add a few seconds of pre-infusion."
+        hint = "Lively but slightly thin. Extend yield or increase agitation/extraction slightly."
     ),
     BALANCED(
         label = "Balanced",
@@ -31,12 +75,12 @@ enum class ExtractionLevel(
     SLIGHTLY_OVER(
         label = "Slightly Over",
         shortLabel = "Dry",
-        hint = "Slightly dry or roasty finish. Grind a touch coarser, lower peak pressure, or shorten yield."
+        hint = "Slightly dry or roasty finish. Grind a touch coarser or drop water temperature 1°C."
     ),
     OVER(
         label = "Over-Extracted",
         shortLabel = "Bitter",
-        hint = "Bitter, astringent, or choked. Coarsen grind, drop to 6 bar / turbo flow, or lower temp 1–2°C."
+        hint = "Bitter, astringent, or stalled. Coarsen grind, reduce agitation, or lower temp 1–2°C."
     );
 
     companion object {
@@ -50,11 +94,11 @@ enum class RoastLevel(
     val recommendedTempC: Double,
     val recommendedRestLabel: String
 ) {
-    ULTRA_LIGHT("Ultra-Light", 94.0, "Rest 3–6 weeks"),
-    LIGHT("Light", 93.5, "Rest 2–4 weeks"),
-    MEDIUM_LIGHT("Medium-Light", 93.0, "Rest 10–21 days"),
-    MEDIUM("Medium", 92.0, "Rest 7–14 days"),
-    MEDIUM_DARK("Medium-Dark", 90.5, "Rest 5–12 days"),
+    ULTRA_LIGHT("Ultra-Light", 91.0, "Rest 1 wk filter • 10d+ espresso"),
+    LIGHT("Light", 92.0, "Rest 1–2 weeks"),
+    MEDIUM_LIGHT("Medium-Light", 92.0, "Rest 10–14 days"),
+    MEDIUM("Medium", 91.0, "Rest 7–14 days"),
+    MEDIUM_DARK("Medium-Dark", 90.0, "Rest 5–12 days"),
     DARK("Dark", 89.0, "Rest 5–10 days");
 
     companion object {
@@ -88,10 +132,10 @@ enum class ShotStyle(
     SUBSTANCE_BLOOMING(
         label = "Substance Bloom",
         shortLabel = "Bloom",
-        targetMinSec = 35.0,
-        targetMaxSec = 60.0,
-        ringScaleMaxSec = 65.0,
-        defaultRatio = 3.0,
+        targetMinSec = 25.0,
+        targetMaxSec = 40.0,
+        ringScaleMaxSec = 45.0,
+        defaultRatio = 2.7,
         defaultPreInfusionSec = 18.0,
         defaultPressure = PressureProfile.BLOOMING,
         description = "Long pre-infusion bloom + high clarity 1:2.5–1:3+."
@@ -121,7 +165,7 @@ enum class ShotStyle(
 
     companion object {
         fun fromNameOrDefault(name: String): ShotStyle =
-            entries.firstOrNull { it.name == name } ?: CLASSIC_9_BAR
+            entries.firstOrNull { it.name == name } ?: SUBSTANCE_BLOOMING
     }
 }
 
@@ -134,7 +178,7 @@ enum class PressureProfile(val label: String) {
 
     companion object {
         fun fromNameOrDefault(name: String): PressureProfile =
-            entries.firstOrNull { it.name == name } ?: BAR_9
+            entries.firstOrNull { it.name == name } ?: BLOOMING
     }
 }
 
@@ -223,12 +267,83 @@ object BrewMath {
         }
     }
 
+    fun formatMinSec(seconds: Double): String {
+        val total = seconds.roundToInt().coerceAtLeast(0)
+        val mins = total / 60
+        val secs = total % 60
+        return String.format(Locale.US, "%d:%02d", mins, secs)
+    }
+
     fun formatTemp(celsius: Double): String {
         return if (celsius % 1.0 == 0.0) {
             String.format(Locale.US, "%.0f°C", celsius)
         } else {
             String.format(Locale.US, "%.1f°C", celsius)
         }
+    }
+
+    /**
+     * Joachim Morceau's Substance Café V60 5-pour schedule (default 12g -> 200g):
+     * 0:00 -> 30g (Bloom), 0:30 -> 70g, 1:00 -> 110g, 1:30 -> 160g, 2:00 -> 200g.
+     * Scales proportionally if the user changes water weight or pour count.
+     */
+    fun buildJoachimPourSchedule(totalWaterGrams: Double, pourCount: Int): List<PourStep> {
+        val count = pourCount.coerceIn(1, 8)
+        val water = totalWaterGrams.roundToInt().coerceAtLeast(30)
+
+        if (count == 5) {
+            // Exact Joachim proportions: 30, 70, 110, 160, 200 out of 200g
+            val fractions = listOf(0.15, 0.35, 0.55, 0.80, 1.0)
+            val times = listOf(0, 30, 60, 90, 120)
+            val notes = listOf(
+                "Bloom • fast spiral",
+                "Big horizontal spiral",
+                "High agitation spiral",
+                "Push to bed edges",
+                "Final spiral • draw down 3:00–3:15"
+            )
+            var prev = 0
+            return fractions.mapIndexed { idx, frac ->
+                val target = if (idx == 4) water else (water * frac).roundToInt()
+                val delta = (target - prev).coerceAtLeast(1)
+                prev = target
+                PourStep(
+                    number = idx + 1,
+                    startSeconds = times[idx],
+                    targetGrams = target,
+                    deltaGrams = delta,
+                    note = notes[idx]
+                )
+            }
+        }
+
+        // Generic even schedule starting with 15% bloom at 0:00, every 30s
+        val bloom = (water * 0.15).roundToInt().coerceAtLeast(15)
+        if (count == 1) {
+            return listOf(PourStep(1, 0, water, water, "Single pour"))
+        }
+        val remaining = (water - bloom).coerceAtLeast(1)
+        val steps = mutableListOf(PourStep(1, 0, bloom, bloom, "Bloom • fast spiral"))
+        var prev = bloom
+        for (i in 2..count) {
+            val target = if (i == count) {
+                water
+            } else {
+                bloom + (remaining * (i - 1).toDouble() / (count - 1)).roundToInt()
+            }
+            val delta = (target - prev).coerceAtLeast(1)
+            prev = target
+            steps.add(
+                PourStep(
+                    number = i,
+                    startSeconds = (i - 1) * 30,
+                    targetGrams = target,
+                    deltaGrams = delta,
+                    note = if (i == count) "Final spiral pour" else "Spiral pour"
+                )
+            )
+        }
+        return steps
     }
 
     fun daysOffRoast(
@@ -293,6 +408,10 @@ object BrewMath {
             deltas.add(String.format(Locale.US, "Bloom %s%.0fs", sign, piDiff))
         }
 
+        if (current.pourCount != previous.pourCount && (current.pourCount > 0 || previous.pourCount > 0)) {
+            deltas.add("${current.pourCount} pours")
+        }
+
         val tempDiff = current.temperatureCelsius - previous.temperatureCelsius
         if (abs(tempDiff) >= 0.4) {
             val sign = if (tempDiff > 0) "+" else ""
@@ -301,10 +420,6 @@ object BrewMath {
 
         if (current.frozenDose != previous.frozenDose) {
             deltas.add(if (current.frozenDose) "+Frozen" else "-Frozen")
-        }
-
-        if (current.paperFilter != previous.paperFilter) {
-            deltas.add(if (current.paperFilter) "+PF" else "-PF")
         }
 
         return deltas.take(4)

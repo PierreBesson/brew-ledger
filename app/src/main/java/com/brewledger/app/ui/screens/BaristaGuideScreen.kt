@@ -39,36 +39,36 @@ private val diagnoses = listOf(
         title = "Sour / Fast",
         symptom = "Sharp acidity, thin body, or under-developed sweetness.",
         steps = listOf(
-            "1. Extend your Pre-Infusion / Bloom (15–20s) to wet the puck evenly before main flow.",
-            "2. Push to a longer ratio (1:2.5 to 1:3) — especially for light/ultra-light washed beans.",
-            "3. Grind finer or raise water temperature by 1°C (93.5–95°C for dense light roasts)."
+            "1. Espresso: Extend pre-wetting bloom (18–20s) or push ratio toward 1:2.7–1:3.",
+            "2. Filter: Grind slightly finer or increase spiral agitation to reach 3:00–3:15 drawdown.",
+            "3. Raise water temperature 1–2°C if beans are ultra-dense."
         )
     ),
     DialInDiagnosis(
         title = "Bitter / Slow",
-        symptom = "Harsh, dry, astringent finish, or choked flow.",
+        symptom = "Harsh, dry, astringent finish, or stalled drawdown.",
         steps = listOf(
-            "1. Grind coarser and lower peak pressure (try 6 bar or a Turbo Shot).",
-            "2. Add a bottom Paper Filter (PF) to speed flow and cut harsh fines.",
-            "3. Shorten ratio slightly or lower water temperature by 1–2°C."
+            "1. Grind coarser so flow opens up cleanly.",
+            "2. Filter: Use fast CAFEC Abaca papers and avoid pouring too high.",
+            "3. Drop water temperature 1–2°C (e.g., 91°C → 89°C) or shorten ratio."
         )
     ),
     DialInDiagnosis(
         title = "Sour + Bitter",
         symptom = "Both sharp and astringent at once — uneven extraction / channeling.",
         steps = listOf(
-            "1. Use thorough WDT or controlled vertical prep (Hog/needle) + gentle, level tamp.",
-            "2. Try a slower, lower-pressure bloom so water doesn't fracture the puck.",
-            "3. Check basket headspace and pair a top Puck Screen (PS) with even distribution."
+            "1. Espresso: Use palm tap + Hog puck irrigator once before tamping level.",
+            "2. Filter: Pour big horizontal spirals all the way to the bed edges to prevent cratering.",
+            "3. Ensure a slow, even pre-wetting bloom so water saturates uniformly."
         )
     ),
     DialInDiagnosis(
         title = "Muted / Flat",
         symptom = "Balanced timing, yet lacking clarity, florals, or sparkle.",
         steps = listOf(
-            "1. Check water chemistry — high alkalinity/hardness buffers acidity. Aim for soft 30–60 ppm water.",
-            "2. Rest ultra-light beans 2–5 weeks, then vacuum-freeze single doses at peak flavor.",
-            "3. Stir the espresso thoroughly and let it cool 60s — delicate fruit & floral notes open up warm."
+            "1. Check water chemistry — aim for soft water with 2GH/1KH or 1GH/1KH ratio.",
+            "2. Rest beans properly: 1 week after roast for filter, 10+ days for espresso.",
+            "3. Stir well and taste hot, warm, and cool — florals & sweetness open up as it cools."
         )
     )
 )
@@ -90,7 +90,7 @@ fun BaristaGuideScreen(
         Column {
             Text("Barista Dial-In Guide", style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Clarity-first espresso craft inspired by Home Cafe & Substance Café.",
+                text = "Espresso & Filter craft inspired by Joachim Morceau (Substance Café).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -172,14 +172,27 @@ fun BaristaGuideScreen(
             }
         }
 
-        // Substance Café Method Card
+        // Joachim's Official Filter V60 5-Pour Recipe Card
         GuideReferenceCard(
-            eyebrow = "SUBSTANCE CAFÉ PHILOSOPHY",
-            title = "Clarity-First Modern Espresso",
+            eyebrow = "JOACHIM'S FILTER METHOD",
+            title = "Substance V60 • 12g / 200g • 5 Pours",
             rows = listOf(
-                "Long Bloom + High Ratio" to "Try a 15–20s bloom followed by rapid flow to 1:2.5–1:3.5 to unlock juicy fruit & florals without harshness",
-                "Rest & Freeze at Peak" to "Let ultra-light beans rest 3–6 weeks, then freeze single doses and grind frozen for uniform particles",
-                "Smell, Stir & Let Cool" to "Always smell dry grounds first, stir the espresso to homogenize layers, and judge sweetness as it cools"
+                "Gear & Water" to "Hario V60-01 ceramic, CAFEC Abaca paper (rinse with 100g), 91°C water (2GH/1KH)",
+                "5-Pour Clock" to "0:00 → 30g bloom • 0:30 → 70g • 1:00 → 110g • 1:30 → 160g • 2:00 → 200g",
+                "Agitation" to "Fast 3–4s pours with big horizontal spirals reaching the edges of the coffee bed",
+                "Drawdown" to "Target 3:00–3:15 total; remove dripper 10s after water disappears from the top bed"
+            )
+        )
+
+        // Substance Café Espresso Card
+        GuideReferenceCard(
+            eyebrow = "SUBSTANCE ESPRESSO METHOD",
+            title = "Long Pre-Wetting & Clarity",
+            rows = listOf(
+                "Recipe" to "20g dose at 91°C, 18–20s pre-wetting bloom, then pull to 1:2.2–1:2.7 (~28s total)",
+                "Puck Prep" to "Clean dry basket, palm tap distribution, Hog puck irrigator once in & out, then tamp",
+                "Resting" to "Rest 1 week after roasting for filter and 10+ days for espresso; freeze doses at peak",
+                "Tasting Ritual" to "Smell dry grounds, stir the cup well, and evaluate hot → warm → cold"
             )
         )
 
@@ -188,31 +201,8 @@ fun BaristaGuideScreen(
             eyebrow = "WATER & MILK CRAFT",
             title = "Ingredients Beyond the Bean",
             rows = listOf(
-                "Soft Water (30–60 ppm)" to "Low-alkalinity, low-mineral water keeps acidity transparent instead of chalky or muted",
-                "Freeze-Distilled Milk" to "Concentrating fresh whole milk (never UHT) creates dessert-like natural sweetness for cortados & flat whites"
-            )
-        )
-
-        // Ratio Reference Card
-        GuideReferenceCard(
-            eyebrow = "ESPRESSO RATIOS",
-            title = "Style by Brew Ratio",
-            rows = listOf(
-                "Ristretto (1:1.5)" to "Syrupy, intense, sweet — classic for darker roasts & milk drinks",
-                "Normale (1:2.0)" to "Balanced everyday espresso in 24–34s",
-                "Substance Bloom (1:3.0)" to "High clarity, tea-like sweetness for light single-origins",
-                "Concentrate (1:4.0)" to "Concentrated filter-style soup shot for ultra-light lots"
-            )
-        )
-
-        // Puck Prep Card
-        GuideReferenceCard(
-            eyebrow = "PUCK PREP (PF, PS & HOG)",
-            title = "Even Extraction Tools",
-            rows = listOf(
-                "Bottom Paper Filter (PF)" to "Speeds flow and reduces micro-fines, allowing higher extraction yields with cleaner finish",
-                "Puck Screen (PS)" to "Diffuses shower-screen impact and keeps puck top intact during bloom",
-                "WDT & Controlled Prep" to "Eliminate clumps and uneven density before tamping; keep headspace consistent"
+                "Balanced Water" to "2GH/1KH or 1GH/1KH (low alkalinity) preserves delicate acidity and terroir",
+                "Freeze-Distilled Milk" to "Concentrating fresh whole milk (never UHT) creates dessert-like natural sweetness"
             )
         )
 
