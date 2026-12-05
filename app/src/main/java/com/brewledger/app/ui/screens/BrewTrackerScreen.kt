@@ -1533,8 +1533,8 @@ private fun ShotTimerHeroCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    SmallStepChip("-2s") { onUpdatePreInfusion(state.preInfusionSeconds - 2.0) }
-                    SmallStepChip("+2s") { onUpdatePreInfusion(state.preInfusionSeconds + 2.0) }
+                    SmallStepChip("-1s") { onUpdatePreInfusion(state.preInfusionSeconds - 1.0) }
+                    SmallStepChip("+1s") { onUpdatePreInfusion(state.preInfusionSeconds + 1.0) }
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
