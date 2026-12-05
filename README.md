@@ -1,6 +1,6 @@
-# The Brew Ledger (Android)
+# BrewLog (Android)
 
-A Material 3 Android app for tracking espresso dial-ins and past brews, inspired by [Home Cafe by Charlie](https://homecafebycharlie.com/) and clarity-first modern espresso craft from **Substance Café (Joachim Morceau)**.
+A Material 3 Android app for tracking espresso and filter dial-ins, inspired by [Home Cafe by Charlie](https://homecafebycharlie.com/) and clarity-first modern coffee craft from **Substance Café (Joachim Morceau)**.
 
 ## Features
 - **Live 2-Stage Shot Tracker:** Tap **Bloom → 1st Drop → Stop** to log pre-infusion and total shot time, live brew ratio (`1 : 2.00`), and flow rate (`g/s`), with adaptive Shot Styles (`Classic 9-Bar`, `Substance Bloom`, `Turbo Shot`, `Filter Concentrate`).

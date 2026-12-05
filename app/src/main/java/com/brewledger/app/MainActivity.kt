@@ -59,7 +59,7 @@ import com.brewledger.app.ui.theme.BrewLedgerTheme
 
 enum class BrewTab(val label: String, val icon: ImageVector) {
     BREW("Brew", Icons.Filled.Timer),
-    LEDGER("Ledger", Icons.Filled.History),
+    LEDGER("Log", Icons.Filled.History),
     BEANS("Beans", Icons.Filled.Coffee),
     GUIDE("Guide", Icons.AutoMirrored.Filled.MenuBook)
 }
@@ -167,7 +167,7 @@ fun BrewLedgerApp(
                 title = {
                     Text(
                         text = when (selectedTab) {
-                            BrewTab.BREW -> "The Brew Ledger"
+                            BrewTab.BREW -> "BrewLog"
                             BrewTab.LEDGER -> "Past Brews"
                             BrewTab.BEANS -> "Beans & Gear"
                             BrewTab.GUIDE -> "Dial-In Guide"

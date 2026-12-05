@@ -874,7 +874,7 @@ fun BrewTrackerScreen(
             Icon(Icons.Filled.CheckCircle, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (isFilter) "Log Filter Brew to Ledger" else "Log Shot to Brew Ledger",
+                text = if (isFilter) "Log Filter Brew to BrewLog" else "Log Shot to BrewLog",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )

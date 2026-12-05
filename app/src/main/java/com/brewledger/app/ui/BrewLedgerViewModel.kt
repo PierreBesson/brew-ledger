@@ -701,8 +701,8 @@ class BrewLedgerViewModel(
             }
             _snackbarMessage.value = when {
                 entry.isDialedIn -> "Dialed-in ${state.brewMode.label.lowercase()} saved ✓"
-                isFilter -> "Filter brew logged to Ledger"
-                else -> "Espresso shot logged to Ledger"
+                isFilter -> "Filter brew saved to BrewLog"
+                else -> "Espresso shot saved to BrewLog"
             }
         }
     }
@@ -738,14 +738,14 @@ class BrewLedgerViewModel(
     fun updateBrewEntry(entry: BrewEntryEntity) {
         viewModelScope.launch {
             repository.updateBrew(entry)
-            _snackbarMessage.value = "Ledger entry updated"
+            _snackbarMessage.value = "BrewLog entry updated"
         }
     }
 
     fun deleteBrewEntry(entry: BrewEntryEntity) {
         viewModelScope.launch {
             repository.deleteBrew(entry)
-            _snackbarMessage.value = "Brew removed from Ledger"
+            _snackbarMessage.value = "Brew removed from BrewLog"
         }
     }
 

@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BrewLedger"
+rootProject.name = "BrewLog"
 include(":app")
