@@ -1,0 +1,704 @@
+package com.brewledger.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Coffee
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LocalCafe
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.brewledger.app.data.BeanStorageState
+import com.brewledger.app.data.BrewEntryEntity
+import com.brewledger.app.data.BrewMath
+import com.brewledger.app.data.CoffeeBeanEntity
+import com.brewledger.app.data.EquipmentProfileEntity
+import com.brewledger.app.data.RoastLevel
+import com.brewledger.app.ui.theme.DialedInGreen
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BeansAndGearScreen(
+    beans: List<CoffeeBeanEntity>,
+    brews: List<BrewEntryEntity>,
+    equipment: EquipmentProfileEntity?,
+    onBrewWithBean: (CoffeeBeanEntity) -> Unit,
+    onSaveBean: (CoffeeBeanEntity, Boolean) -> Unit,
+    onDeleteBean: (CoffeeBeanEntity) -> Unit,
+    onSaveEquipment: (EquipmentProfileEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var editingBean by remember { mutableStateOf<CoffeeBeanEntity?>(null) }
+    var isCreatingNewBean by remember { mutableStateOf(false) }
+
+    var machine by remember(equipment?.id, equipment?.machine) { mutableStateOf(equipment?.machine.orEmpty()) }
+    var grinder by remember(equipment?.id, equipment?.grinder) { mutableStateOf(equipment?.grinder.orEmpty()) }
+    var basket by remember(equipment?.id, equipment?.basket) { mutableStateOf(equipment?.basket.orEmpty()) }
+    var waterProfile by remember(equipment?.id, equipment?.waterProfile) {
+        mutableStateOf(equipment?.waterProfile.orEmpty())
+    }
+    var waterTds by remember(equipment?.id, equipment?.waterTdsPpm) {
+        mutableStateOf(equipment?.waterTdsPpm?.toString().orEmpty())
+    }
+    var accessories by remember(equipment?.id, equipment?.otherAccessories) {
+        mutableStateOf(equipment?.otherAccessories.orEmpty())
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Coffee Shelf", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        text = "Rest, freeze at peak & track dialed-in recipes",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                FilledTonalButton(
+                    onClick = {
+                        isCreatingNewBean = true
+                        editingBean = CoffeeBeanEntity(
+                            name = "",
+                            roastDateEpochMillis = System.currentTimeMillis()
+                        )
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add Bean")
+                }
+            }
+        }
+
+        items(beans, key = { it.id }) { bean ->
+            val beanBrews = brews.filter { it.coffeeBeanId == bean.id }
+            val dialedIn = beanBrews.firstOrNull { it.isDialedIn }
+            BeanLedgerCard(
+                bean = bean,
+                shotCount = beanBrews.size,
+                dialedInBrew = dialedIn,
+                onBrewClick = { onBrewWithBean(bean) },
+                onEditClick = {
+                    isCreatingNewBean = false
+                    editingBean = bean
+                }
+            )
+        }
+
+        // Equipment & Water Chemistry Setup
+        item {
+            Spacer(Modifier.height(6.dp))
+            Text("Equipment & Water", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = "Auto-attached to every shot you log",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = machine,
+                        onValueChange = { machine = it },
+                        label = { Text("Espresso Machine") },
+                        placeholder = { Text("e.g., Profitec GO, Decent, Meticulous") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = grinder,
+                        onValueChange = { grinder = it },
+                        label = { Text("Grinder") },
+                        placeholder = { Text("e.g., Niche Zero, EK43, Lagom P100") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = basket,
+                        onValueChange = { basket = it },
+                        label = { Text("Basket") },
+                        placeholder = { Text("e.g., 18g VST, 20g IMS Precision") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.WaterDrop,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "WATER CHEMISTRY (KEY FOR CLARITY)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = waterProfile,
+                            onValueChange = { waterProfile = it },
+                            label = { Text("Water Recipe") },
+                            placeholder = { Text("Soft Low-KH / TWW") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1.5f)
+                        )
+                        OutlinedTextField(
+                            value = waterTds,
+                            onValueChange = { if (it.length <= 4) waterTds = it.filter(Char::isDigit) },
+                            label = { Text("TDS ppm") },
+                            placeholder = { Text("45") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(0.8f)
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = accessories,
+                        onValueChange = { accessories = it },
+                        label = { Text("Puck Prep & Tools (WDT, Hog, Papers)") },
+                        placeholder = { Text("e.g., WDT, Hog tool, 58.5mm tamper, bottom papers") },
+                        minLines = 2,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Button(
+                        onClick = {
+                            onSaveEquipment(
+                                (equipment ?: EquipmentProfileEntity()).copy(
+                                    machine = machine.trim(),
+                                    grinder = grinder.trim(),
+                                    basket = basket.trim(),
+                                    waterProfile = waterProfile.trim(),
+                                    waterTdsPpm = waterTds.toIntOrNull(),
+                                    otherAccessories = accessories.trim(),
+                                    isDefault = true
+                                )
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("Save Equipment & Water")
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+
+    editingBean?.let { beanToEdit ->
+        BeanEditorSheet(
+            initialBean = beanToEdit,
+            isNew = isCreatingNewBean,
+            onDismiss = { editingBean = null },
+            onSave = { updated ->
+                onSaveBean(updated, isCreatingNewBean)
+                editingBean = null
+            },
+            onDelete = if (!isCreatingNewBean) {
+                {
+                    onDeleteBean(beanToEdit)
+                    editingBean = null
+                }
+            } else {
+                null
+            }
+        )
+    }
+}
+
+@Composable
+private fun BeanLedgerCard(
+    bean: CoffeeBeanEntity,
+    shotCount: Int,
+    dialedInBrew: BrewEntryEntity?,
+    onBrewClick: () -> Unit,
+    onEditClick: () -> Unit
+) {
+    val roast = RoastLevel.fromNameOrDefault(bean.roastLevel)
+    val storage = BeanStorageState.fromNameOrDefault(bean.storageState)
+    val effectiveDays = BrewMath.effectiveDaysOffRoast(
+        bean.roastDateEpochMillis,
+        bean.frozenDateEpochMillis,
+        storage
+    )
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(bean.name, style = MaterialTheme.typography.titleLarge)
+                    val subtitle = buildList {
+                        if (bean.roaster.isNotBlank()) add(bean.roaster)
+                        if (bean.origin.isNotBlank()) add(bean.origin)
+                        if (bean.altitude.isNotBlank()) add(bean.altitude)
+                    }.joinToString(" • ")
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                IconButton(onClick = onEditClick) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Edit bean")
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                BeanInfoPill(
+                    text = if (storage == BeanStorageState.FROZEN) "❄ Frozen" else storage.label,
+                    highlighted = storage == BeanStorageState.FROZEN
+                )
+                BeanInfoPill(roast.label)
+                if (bean.process.isNotBlank()) BeanInfoPill(bean.process)
+                if (bean.variety.isNotBlank()) BeanInfoPill(bean.variety)
+                if (effectiveDays != null) {
+                    BeanInfoPill(
+                        if (storage == BeanStorageState.FROZEN) "Frozen at ${effectiveDays}d"
+                        else "${effectiveDays}d off roast"
+                    )
+                }
+                BeanInfoPill("$shotCount shots")
+            }
+
+            if (bean.tastingNotes.isNotBlank()) {
+                Text(
+                    text = "Notes: ${bean.tastingNotes}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            if (dialedInBrew != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = DialedInGreen.copy(alpha = 0.13f),
+                    border = BorderStroke(1.dp, DialedInGreen.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = DialedInGreen,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Dialed In: Grind ${dialedInBrew.grindSize} • " +
+                                "${BrewMath.formatGrams(dialedInBrew.doseGrams)} → " +
+                                "${BrewMath.formatGrams(dialedInBrew.yieldGrams)} in " +
+                                BrewMath.formatSeconds(dialedInBrew.timeSeconds),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DialedInGreen,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = roast.recommendedRestLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onBrewClick,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.LocalCafe, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Brew This Bean")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BeanInfoPill(text: String, highlighted: Boolean = false) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (highlighted) MaterialTheme.colorScheme.secondaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (highlighted) MaterialTheme.colorScheme.onSecondaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BeanEditorSheet(
+    initialBean: CoffeeBeanEntity,
+    isNew: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (CoffeeBeanEntity) -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var name by remember { mutableStateOf(initialBean.name) }
+    var roaster by remember { mutableStateOf(initialBean.roaster) }
+    var origin by remember { mutableStateOf(initialBean.origin) }
+    var altitude by remember { mutableStateOf(initialBean.altitude) }
+    var roastLevel by remember { mutableStateOf(RoastLevel.fromNameOrDefault(initialBean.roastLevel)) }
+    var storageState by remember { mutableStateOf(BeanStorageState.fromNameOrDefault(initialBean.storageState)) }
+    var variety by remember { mutableStateOf(initialBean.variety) }
+    var process by remember { mutableStateOf(initialBean.process) }
+    var tastingNotes by remember { mutableStateOf(initialBean.tastingNotes) }
+    var comments by remember { mutableStateOf(initialBean.comments) }
+    var daysOffRoastText by remember {
+        mutableStateOf(
+            BrewMath.effectiveDaysOffRoast(
+                initialBean.roastDateEpochMillis,
+                initialBean.frozenDateEpochMillis,
+                BeanStorageState.fromNameOrDefault(initialBean.storageState)
+            )?.toString() ?: "14"
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isNew) "Add Coffee Bean" else "Edit Coffee Bean",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                if (onDelete != null) {
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = "Delete bean",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Coffee Name *") },
+                placeholder = { Text("e.g., Kirinyaga Kamwangi SL28") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = roaster,
+                onValueChange = { roaster = it },
+                label = { Text("Roaster") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = origin,
+                    onValueChange = { origin = it },
+                    label = { Text("Origin") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = altitude,
+                    onValueChange = { altitude = it },
+                    label = { Text("Altitude") },
+                    placeholder = { Text("1,900m") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = process,
+                    onValueChange = { process = it },
+                    label = { Text("Process") },
+                    placeholder = { Text("Washed / Natural") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = variety,
+                    onValueChange = { variety = it },
+                    label = { Text("Variety") },
+                    placeholder = { Text("SL28 / Gesha") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Text(
+                text = "ROAST LEVEL",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                RoastLevel.entries.forEach { level ->
+                    FilterChip(
+                        selected = roastLevel == level,
+                        onClick = { roastLevel = level },
+                        label = { Text(level.label) }
+                    )
+                }
+            }
+
+            Text(
+                text = "STORAGE & RESTING STATE",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BeanStorageState.entries.forEach { state ->
+                    FilterChip(
+                        selected = storageState == state,
+                        onClick = { storageState = state },
+                        leadingIcon = if (state == BeanStorageState.FROZEN) {
+                            { Icon(Icons.Filled.AcUnit, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else {
+                            null
+                        },
+                        label = { Text(state.label) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = daysOffRoastText,
+                onValueChange = { if (it.length <= 3) daysOffRoastText = it.filter(Char::isDigit) },
+                label = {
+                    Text(
+                        if (storageState == BeanStorageState.FROZEN) {
+                            "Days Rested Before Freezing"
+                        } else {
+                            "Days Off Roast"
+                        }
+                    )
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = tastingNotes,
+                onValueChange = { tastingNotes = it },
+                label = { Text("Bag Tasting Notes") },
+                placeholder = { Text("e.g., Blackcurrant, hibiscus, bergamot") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = comments,
+                onValueChange = { comments = it },
+                label = { Text("Comments") },
+                minLines = 2,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = {
+                        val trimmedName = name.trim()
+                        if (trimmedName.isNotEmpty()) {
+                            val daysAgo = daysOffRoastText.toLongOrNull()
+                            val now = System.currentTimeMillis()
+                            val frozenAt = if (storageState == BeanStorageState.FROZEN) {
+                                initialBean.frozenDateEpochMillis ?: now
+                            } else {
+                                null
+                            }
+                            onSave(
+                                initialBean.copy(
+                                    name = trimmedName,
+                                    roaster = roaster.trim(),
+                                    origin = origin.trim(),
+                                    altitude = altitude.trim(),
+                                    roastLevel = roastLevel.name,
+                                    storageState = storageState.name,
+                                    frozenDateEpochMillis = frozenAt,
+                                    roastDateEpochMillis = daysAgo?.let { BrewMath.epochMillisForDaysAgo(it) },
+                                    variety = variety.trim(),
+                                    process = process.trim(),
+                                    tastingNotes = tastingNotes.trim(),
+                                    comments = comments.trim()
+                                )
+                            )
+                        }
+                    },
+                    enabled = name.isNotBlank(),
+                    modifier = Modifier.weight(1.2f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Filled.Coffee, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isNew) "Save Bean" else "Update Bean")
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+        }
+    }
+}

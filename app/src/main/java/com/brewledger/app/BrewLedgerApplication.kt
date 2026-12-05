@@ -1,0 +1,19 @@
+package com.brewledger.app
+
+import android.app.Application
+import com.brewledger.app.data.BrewLedgerDatabase
+import com.brewledger.app.data.BrewRepository
+
+class BrewLedgerApplication : Application() {
+    val database: BrewLedgerDatabase by lazy {
+        BrewLedgerDatabase.getInstance(this)
+    }
+
+    val repository: BrewRepository by lazy {
+        BrewRepository(
+            beanDao = database.coffeeBeanDao(),
+            equipmentDao = database.equipmentDao(),
+            brewDao = database.brewEntryDao()
+        )
+    }
+}
