@@ -7,6 +7,7 @@ class BrewRepository(
     private val beanDao: CoffeeBeanDao,
     private val equipmentDao: EquipmentDao,
     private val brewDao: BrewEntryDao,
+    private val shotProfileDao: ShotProfileDao,
     private val substanceCatalogProvider: () -> List<CoffeeBeanEntity> = { emptyList() },
     private val onDataMutated: () -> Unit = {}
 ) {
@@ -14,10 +15,24 @@ class BrewRepository(
     val allBeans: Flow<List<CoffeeBeanEntity>> = beanDao.observeAllBeans()
     val defaultEquipment: Flow<EquipmentProfileEntity?> = equipmentDao.observeDefaultEquipment()
     val allBrews: Flow<List<BrewEntryEntity>> = brewDao.observeAllBrews()
+    val shotProfiles: Flow<List<ShotProfileEntity>> = shotProfileDao.observeAllProfiles()
     val pendingSyncCount: Flow<Int> = combine(
         brewDao.observePendingBrewSyncCount(),
         beanDao.observePendingBeanSyncCount()
     ) { brews, beans -> brews + beans }
+
+    suspend fun saveShotProfile(profile: ShotProfileEntity): Long {
+        return if (profile.id == 0L) {
+            shotProfileDao.insert(profile)
+        } else {
+            shotProfileDao.update(profile)
+            profile.id
+        }
+    }
+
+    suspend fun deleteShotProfile(profile: ShotProfileEntity) {
+        shotProfileDao.delete(profile)
+    }
 
     suspend fun saveBean(bean: CoffeeBeanEntity): Long {
         val now = System.currentTimeMillis()
@@ -92,6 +107,25 @@ class BrewRepository(
     }
 
     suspend fun seedInitialDataIfEmpty() {
+        if (shotProfileDao.countProfiles() == 0) {
+            ShotStyle.entries.forEachIndexed { idx, style ->
+                shotProfileDao.insert(
+                    ShotProfileEntity(
+                        profileKey = style.name,
+                        name = style.label,
+                        description = style.description,
+                        defaultRatio = style.defaultRatio,
+                        defaultPreInfusionSec = style.defaultPreInfusionSec,
+                        targetMinSec = style.targetMinSec,
+                        targetMaxSec = style.targetMaxSec,
+                        defaultPressure = style.defaultPressure.name,
+                        isBuiltIn = true,
+                        sortOrder = idx
+                    )
+                )
+            }
+        }
+
         if (equipmentDao.countEquipment() == 0) {
             equipmentDao.insert(
                 EquipmentProfileEntity(

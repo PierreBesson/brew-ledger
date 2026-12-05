@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Coffee
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
@@ -58,6 +60,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -91,6 +94,7 @@ import com.brewledger.app.data.FilterDripper
 import com.brewledger.app.data.FilterPaper
 import com.brewledger.app.data.MilkType
 import com.brewledger.app.data.PressureProfile
+import com.brewledger.app.data.ShotProfileEntity
 import com.brewledger.app.data.ShotStyle
 import com.brewledger.app.ui.ActiveBrewState
 import com.brewledger.app.ui.TimerPhase
@@ -109,9 +113,12 @@ private val PUCK_PREP_OPTIONS = listOf("WDT", "Blind Shaker", "Hog")
 fun BrewTrackerScreen(
     state: ActiveBrewState,
     beans: List<CoffeeBeanEntity>,
+    shotProfiles: List<ShotProfileEntity>,
     onSelectBean: (CoffeeBeanEntity) -> Unit,
     onNavigateToBeans: () -> Unit,
-    onSelectShotStyle: (ShotStyle) -> Unit,
+    onSelectShotProfile: (ShotProfileEntity) -> Unit,
+    onSaveShotProfile: (ShotProfileEntity, Boolean) -> Unit,
+    onDeleteShotProfile: (ShotProfileEntity) -> Unit,
     onSelectPressureProfile: (PressureProfile) -> Unit,
     onSelectDrinkType: (DrinkType) -> Unit,
     onSelectMilkType: (MilkType) -> Unit,
@@ -147,6 +154,7 @@ fun BrewTrackerScreen(
     val isFilter = state.brewMode == BrewMode.FILTER
     var beanMenuExpanded by remember { mutableStateOf(false) }
     var sensoryExpanded by remember { mutableStateOf(false) }
+    var editingProfile by remember { mutableStateOf<ShotProfileEntity?>(null) }
 
     Column(
         modifier = modifier
@@ -388,15 +396,60 @@ fun BrewTrackerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                ShotStyle.entries.forEach { style ->
+                shotProfiles.forEach { profile ->
+                    val isSelected = state.selectedProfileKey == profile.profileKey
                     FilterChip(
-                        selected = state.shotStyle == style,
-                        onClick = { onSelectShotStyle(style) },
-                        label = { Text(style.label, style = MaterialTheme.typography.labelMedium) }
+                        selected = isSelected,
+                        onClick = {
+                            if (isSelected) {
+                                editingProfile = profile
+                            } else {
+                                onSelectShotProfile(profile)
+                            }
+                        },
+                        label = { Text(profile.name, style = MaterialTheme.typography.labelMedium) },
+                        trailingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = "Edit ${profile.name}",
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        } else {
+                            null
+                        }
                     )
                 }
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        val currentRatio = BrewMath.ratio(state.doseGrams, state.yieldGrams)
+                            .takeIf { it > 0.5 } ?: 2.0
+                        editingProfile = ShotProfileEntity(
+                            name = "",
+                            description = "",
+                            defaultRatio = ((currentRatio * 10.0).toInt() / 10.0),
+                            defaultPreInfusionSec = state.preInfusionSeconds,
+                            targetMinSec = state.targetMinSec,
+                            targetMaxSec = state.targetMaxSec,
+                            defaultPressure = state.pressureProfile.name,
+                            isBuiltIn = false,
+                            sortOrder = shotProfiles.size + 10
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "Add custom profile",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text("New", style = MaterialTheme.typography.labelMedium) }
+                )
             }
 
             ShotTimerHeroCard(
@@ -406,6 +459,25 @@ fun BrewTrackerScreen(
                 onResetTimer = onResetTimer,
                 onUpdatePreInfusion = onUpdatePreInfusion,
                 onUpdateTime = onUpdateTime
+            )
+        }
+
+        editingProfile?.let { profileToEdit ->
+            ShotProfileEditorSheet(
+                initialProfile = profileToEdit,
+                onDismiss = { editingProfile = null },
+                onSave = { updated ->
+                    onSaveShotProfile(updated, true)
+                    editingProfile = null
+                },
+                onDelete = if (!profileToEdit.isBuiltIn && profileToEdit.id != 0L) {
+                    {
+                        onDeleteShotProfile(profileToEdit)
+                        editingProfile = null
+                    }
+                } else {
+                    null
+                }
             )
         }
 
@@ -1342,13 +1414,13 @@ private fun ShotTimerHeroCard(
     onUpdateTime: (Double) -> Unit
 ) {
     val ringTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val inTargetWindow = state.timeSeconds in state.shotStyle.targetMinSec..state.shotStyle.targetMaxSec
+    val inTargetWindow = state.timeSeconds in state.targetMinSec..state.targetMaxSec
     val ringProgressColor = when {
         state.timerPhase == TimerPhase.PRE_INFUSION -> MaterialTheme.colorScheme.tertiary
         inTargetWindow -> DialedInGreen
         else -> MaterialTheme.colorScheme.secondary
     }
-    val progress = (state.timeSeconds / state.shotStyle.ringScaleMaxSec).toFloat().coerceIn(0f, 1f)
+    val progress = (state.timeSeconds / state.ringScaleMaxSec).toFloat().coerceIn(0f, 1f)
     val flowRate = BrewMath.flowRateGramsPerSec(state.yieldGrams, state.timeSeconds)
 
     Card(
@@ -1510,12 +1582,14 @@ private fun ShotTimerHeroCard(
                         }
                     }
 
-                    Text(
-                        text = state.shotStyle.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2
-                    )
+                    if (state.selectedProfileDescription.isNotBlank()) {
+                        Text(
+                            text = state.selectedProfileDescription,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2
+                        )
+                    }
                 }
             }
 
@@ -1716,4 +1790,195 @@ fun extractionColor(level: ExtractionLevel): Color = when (level) {
     ExtractionLevel.UNDER, ExtractionLevel.SLIGHTLY_UNDER -> ExtractionUnderColor
     ExtractionLevel.BALANCED -> ExtractionBalancedColor
     ExtractionLevel.SLIGHTLY_OVER, ExtractionLevel.OVER -> ExtractionOverColor
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShotProfileEditorSheet(
+    initialProfile: ShotProfileEntity,
+    onDismiss: () -> Unit,
+    onSave: (ShotProfileEntity) -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isNew = initialProfile.id == 0L
+
+    var name by remember(initialProfile.id) { mutableStateOf(initialProfile.name) }
+    var description by remember(initialProfile.id) { mutableStateOf(initialProfile.description) }
+    var ratioText by remember(initialProfile.id) {
+        mutableStateOf(String.format(Locale.US, "%.1f", initialProfile.defaultRatio))
+    }
+    var bloomText by remember(initialProfile.id) {
+        mutableStateOf(String.format(Locale.US, "%.0f", initialProfile.defaultPreInfusionSec))
+    }
+    var minSecText by remember(initialProfile.id) {
+        mutableStateOf(String.format(Locale.US, "%.0f", initialProfile.targetMinSec))
+    }
+    var maxSecText by remember(initialProfile.id) {
+        mutableStateOf(String.format(Locale.US, "%.0f", initialProfile.targetMaxSec))
+    }
+    var pressure by remember(initialProfile.id) {
+        mutableStateOf(PressureProfile.fromNameOrDefault(initialProfile.defaultPressure))
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isNew) "New Espresso Profile" else "Edit Profile",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                if (onDelete != null) {
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = "Delete profile",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Profile Name *") },
+                placeholder = { Text("e.g., Slayer 1:2.5, Allongé, Soup Shot") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text("Short Note") },
+                placeholder = { Text("e.g., 15s low-flow bloom then 6 bar decline") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = ratioText,
+                    onValueChange = { ratioText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                    label = { Text("Default Ratio (1:X)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = bloomText,
+                    onValueChange = { bloomText = it.filter(Char::isDigit) },
+                    label = { Text("Bloom (s)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = minSecText,
+                    onValueChange = { minSecText = it.filter(Char::isDigit) },
+                    label = { Text("Target Min (s)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = maxSecText,
+                    onValueChange = { maxSecText = it.filter(Char::isDigit) },
+                    label = { Text("Target Max (s)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Text(
+                text = "DEFAULT PRESSURE / FLOW",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PressureProfile.entries.forEach { p ->
+                    FilterChip(
+                        selected = pressure == p,
+                        onClick = { pressure = p },
+                        label = { Text(p.label) }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = {
+                        val trimmedName = name.trim()
+                        if (trimmedName.isNotEmpty()) {
+                            val ratio = ratioText.replace(',', '.').toDoubleOrNull()?.coerceIn(1.0, 6.0)
+                                ?: initialProfile.defaultRatio
+                            val bloom = bloomText.toDoubleOrNull()?.coerceIn(0.0, 90.0)
+                                ?: initialProfile.defaultPreInfusionSec
+                            val minSec = minSecText.toDoubleOrNull()?.coerceIn(5.0, 120.0)
+                                ?: initialProfile.targetMinSec
+                            val maxSec = (maxSecText.toDoubleOrNull()?.coerceIn(minSec + 2.0, 150.0))
+                                ?: (minSec + 10.0)
+                            onSave(
+                                initialProfile.copy(
+                                    name = trimmedName,
+                                    description = description.trim(),
+                                    defaultRatio = ratio,
+                                    defaultPreInfusionSec = bloom,
+                                    targetMinSec = minSec,
+                                    targetMaxSec = maxSec,
+                                    defaultPressure = pressure.name
+                                )
+                            )
+                        }
+                    },
+                    enabled = name.isNotBlank(),
+                    modifier = Modifier.weight(1.2f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(if (isNew) "Add Profile" else "Save Changes")
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+        }
+    }
 }

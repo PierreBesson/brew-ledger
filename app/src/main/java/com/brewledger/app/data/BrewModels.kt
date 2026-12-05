@@ -168,6 +168,9 @@ enum class ShotStyle(
     companion object {
         fun fromNameOrDefault(name: String): ShotStyle =
             entries.firstOrNull { it.name == name } ?: SUBSTANCE_BLOOMING
+
+        fun displayLabel(raw: String): String =
+            entries.firstOrNull { it.name == raw }?.label ?: raw.ifBlank { SUBSTANCE_BLOOMING.label }
     }
 }
 

@@ -47,6 +47,7 @@ class BrewLedgerApplication : Application() {
             beanDao = database.coffeeBeanDao(),
             equipmentDao = database.equipmentDao(),
             brewDao = database.brewEntryDao(),
+            shotProfileDao = database.shotProfileDao(),
             substanceCatalogProvider = { SubstanceCatalogLoader.loadFromAssets(this) },
             onDataMutated = {
                 if (syncPreferences.state.value.isAutoSyncEnabled) {

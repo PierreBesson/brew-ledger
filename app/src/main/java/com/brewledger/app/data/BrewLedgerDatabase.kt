@@ -11,15 +11,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         CoffeeBeanEntity::class,
         EquipmentProfileEntity::class,
-        BrewEntryEntity::class
+        BrewEntryEntity::class,
+        ShotProfileEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class BrewLedgerDatabase : RoomDatabase() {
     abstract fun coffeeBeanDao(): CoffeeBeanDao
     abstract fun equipmentDao(): EquipmentDao
     abstract fun brewEntryDao(): BrewEntryDao
+    abstract fun shotProfileDao(): ShotProfileDao
 
     companion object {
         @Volatile
@@ -77,6 +79,28 @@ abstract class BrewLedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS shot_profiles (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        profileKey TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        defaultRatio REAL NOT NULL,
+                        defaultPreInfusionSec REAL NOT NULL,
+                        targetMinSec REAL NOT NULL,
+                        targetMaxSec REAL NOT NULL,
+                        defaultPressure TEXT NOT NULL,
+                        isBuiltIn INTEGER NOT NULL,
+                        sortOrder INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): BrewLedgerDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -84,7 +108,7 @@ abstract class BrewLedgerDatabase : RoomDatabase() {
                     BrewLedgerDatabase::class.java,
                     "brew_ledger.db"
                 )
-                    .addMigrations(MIGRATION_4_5)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

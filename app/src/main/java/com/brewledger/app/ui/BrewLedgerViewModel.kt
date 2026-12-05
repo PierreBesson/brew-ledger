@@ -16,6 +16,7 @@ import com.brewledger.app.data.FilterDripper
 import com.brewledger.app.data.FilterPaper
 import com.brewledger.app.data.MilkType
 import com.brewledger.app.data.PressureProfile
+import com.brewledger.app.data.ShotProfileEntity
 import com.brewledger.app.data.ShotStyle
 import com.brewledger.app.sync.SheetsSyncEngine
 import com.brewledger.app.sync.SyncConfigState
@@ -55,6 +56,12 @@ data class ActiveBrewState(
     val selectedBeanId: Long? = null,
     val customCoffeeName: String = "",
     val shotStyle: ShotStyle = ShotStyle.SUBSTANCE_BLOOMING,
+    val selectedProfileKey: String = ShotStyle.SUBSTANCE_BLOOMING.name,
+    val selectedProfileName: String = ShotStyle.SUBSTANCE_BLOOMING.label,
+    val selectedProfileDescription: String = ShotStyle.SUBSTANCE_BLOOMING.description,
+    val targetMinSec: Double = ShotStyle.SUBSTANCE_BLOOMING.targetMinSec,
+    val targetMaxSec: Double = ShotStyle.SUBSTANCE_BLOOMING.targetMaxSec,
+    val ringScaleMaxSec: Double = ShotStyle.SUBSTANCE_BLOOMING.ringScaleMaxSec,
     val pressureProfile: PressureProfile = PressureProfile.BLOOMING,
     val drinkType: DrinkType = DrinkType.ESPRESSO,
     val milkType: MilkType = MilkType.FRESH_WHOLE,
@@ -119,6 +126,9 @@ class BrewLedgerViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val allBrews: StateFlow<List<BrewEntryEntity>> = repository.allBrews
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val shotProfiles: StateFlow<List<ShotProfileEntity>> = repository.shotProfiles
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val syncConfig: StateFlow<SyncConfigState> = syncConfigStore?.state
@@ -372,10 +382,64 @@ class BrewLedgerViewModel(
         _activeBrew.update { state ->
             state.copy(
                 shotStyle = style,
+                selectedProfileKey = style.name,
+                selectedProfileName = style.label,
+                selectedProfileDescription = style.description,
+                targetMinSec = style.targetMinSec,
+                targetMaxSec = style.targetMaxSec,
+                ringScaleMaxSec = style.ringScaleMaxSec,
                 pressureProfile = style.defaultPressure,
                 yieldGrams = BrewMath.yieldForRatio(state.doseGrams, style.defaultRatio),
                 preInfusionSeconds = style.defaultPreInfusionSec
             )
+        }
+    }
+
+    fun selectShotProfile(profile: ShotProfileEntity) {
+        _activeBrew.update { state ->
+            state.copy(
+                shotStyle = ShotStyle.fromNameOrDefault(profile.profileKey),
+                selectedProfileKey = profile.profileKey,
+                selectedProfileName = profile.name,
+                selectedProfileDescription = profile.description,
+                targetMinSec = profile.targetMinSec,
+                targetMaxSec = profile.targetMaxSec,
+                ringScaleMaxSec = profile.ringScaleMaxSec,
+                pressureProfile = PressureProfile.fromNameOrDefault(profile.defaultPressure),
+                yieldGrams = BrewMath.yieldForRatio(state.doseGrams, profile.defaultRatio),
+                preInfusionSeconds = profile.defaultPreInfusionSec
+            )
+        }
+    }
+
+    fun saveShotProfile(profile: ShotProfileEntity, selectAfterSave: Boolean = true) {
+        viewModelScope.launch {
+            val id = repository.saveShotProfile(profile)
+            val saved = profile.copy(id = id)
+            if (selectAfterSave || _activeBrew.value.selectedProfileKey == saved.profileKey) {
+                selectShotProfile(saved)
+            }
+            _snackbarMessage.value = if (profile.id == 0L) {
+                "Added profile \"${saved.name}\""
+            } else {
+                "Updated profile \"${saved.name}\""
+            }
+        }
+    }
+
+    fun deleteShotProfile(profile: ShotProfileEntity) {
+        if (profile.isBuiltIn) return
+        viewModelScope.launch {
+            repository.deleteShotProfile(profile)
+            if (_activeBrew.value.selectedProfileKey == profile.profileKey) {
+                val fallback = shotProfiles.value.firstOrNull { it.id != profile.id }
+                if (fallback != null) {
+                    selectShotProfile(fallback)
+                } else {
+                    selectShotStyle(ShotStyle.SUBSTANCE_BLOOMING)
+                }
+            }
+            _snackbarMessage.value = "Deleted profile \"${profile.name}\""
         }
     }
 
@@ -659,7 +723,11 @@ class BrewLedgerViewModel(
             coffeeNameSnapshot = selectedBean?.name ?: state.customCoffeeName.ifBlank { "House Coffee" },
             roasterSnapshot = selectedBean?.roaster.orEmpty(),
             brewMethod = state.brewMode.name,
-            shotStyle = state.shotStyle.name,
+            shotStyle = if (ShotStyle.entries.any { it.name == state.selectedProfileKey }) {
+                state.selectedProfileKey
+            } else {
+                state.selectedProfileName.ifBlank { state.shotStyle.name }
+            },
             pressureProfile = state.pressureProfile.name,
             drinkType = if (isFilter) DrinkType.ESPRESSO.name else state.drinkType.name,
             milkType = if (!isFilter && state.drinkType.usesMilk) state.milkType.name else MilkType.NONE.name,

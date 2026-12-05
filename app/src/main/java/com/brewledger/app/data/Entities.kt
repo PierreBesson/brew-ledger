@@ -49,6 +49,25 @@ data class EquipmentProfileEntity(
     val isDefault: Boolean = true
 )
 
+@Entity(tableName = "shot_profiles")
+data class ShotProfileEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val profileKey: String = "CUSTOM_${UUID.randomUUID()}",
+    val name: String,
+    val description: String = "",
+    val defaultRatio: Double = 2.0,
+    val defaultPreInfusionSec: Double = 4.0,
+    val targetMinSec: Double = 24.0,
+    val targetMaxSec: Double = 34.0,
+    val defaultPressure: String = PressureProfile.BAR_9.name,
+    val isBuiltIn: Boolean = false,
+    val sortOrder: Int = 100
+) {
+    val ringScaleMaxSec: Double
+        get() = (targetMaxSec + 6.0).coerceAtLeast(30.0)
+}
+
 @Entity(
     tableName = "brew_entries",
     foreignKeys = [

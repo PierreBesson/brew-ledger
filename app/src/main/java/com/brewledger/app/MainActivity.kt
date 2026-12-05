@@ -365,13 +365,18 @@ fun BrewLedgerApp(
         }
     ) { innerPadding ->
         when (selectedTab) {
-            BrewTab.BREW -> BrewTrackerScreen(
-                state = activeBrew,
-                beans = activeBeans,
-                onSelectBean = { bean -> viewModel.selectBeanForBrewing(bean) },
-                onNavigateToBeans = { selectedTab = BrewTab.BEANS },
-                onSelectShotStyle = viewModel::selectShotStyle,
-                onSelectPressureProfile = viewModel::selectPressureProfile,
+            BrewTab.BREW -> {
+                val shotProfiles by viewModel.shotProfiles.collectAsStateWithLifecycle()
+                BrewTrackerScreen(
+                    state = activeBrew,
+                    beans = activeBeans,
+                    shotProfiles = shotProfiles,
+                    onSelectBean = { bean -> viewModel.selectBeanForBrewing(bean) },
+                    onNavigateToBeans = { selectedTab = BrewTab.BEANS },
+                    onSelectShotProfile = viewModel::selectShotProfile,
+                    onSaveShotProfile = viewModel::saveShotProfile,
+                    onDeleteShotProfile = viewModel::deleteShotProfile,
+                    onSelectPressureProfile = viewModel::selectPressureProfile,
                 onSelectDrinkType = viewModel::selectDrinkType,
                 onSelectMilkType = viewModel::selectMilkType,
                 onSelectFilterDripper = viewModel::selectFilterDripper,
@@ -402,6 +407,7 @@ fun BrewLedgerApp(
                 onLogShot = viewModel::logCurrentShot,
                 modifier = Modifier.padding(innerPadding)
             )
+            }
 
             BrewTab.LEDGER -> LedgerHistoryScreen(
                 allBrews = allBrews,

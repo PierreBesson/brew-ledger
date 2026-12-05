@@ -70,6 +70,24 @@ interface EquipmentDao {
 }
 
 @Dao
+interface ShotProfileDao {
+    @Query("SELECT * FROM shot_profiles ORDER BY sortOrder ASC, id ASC")
+    fun observeAllProfiles(): Flow<List<ShotProfileEntity>>
+
+    @Query("SELECT COUNT(*) FROM shot_profiles")
+    suspend fun countProfiles(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(profile: ShotProfileEntity): Long
+
+    @Update
+    suspend fun update(profile: ShotProfileEntity)
+
+    @Delete
+    suspend fun delete(profile: ShotProfileEntity)
+}
+
+@Dao
 interface BrewEntryDao {
     @Query("SELECT * FROM brew_entries WHERE isDeleted = 0 ORDER BY createdAt DESC")
     fun observeAllBrews(): Flow<List<BrewEntryEntity>>

@@ -727,7 +727,7 @@ private fun BrewLedgerCard(
                             add(brew.dripper.ifBlank { "Filter" })
                             if (brew.pourCount > 0) add("${brew.pourCount} pours")
                         } else {
-                            add(style.shortLabel)
+                            add(ShotStyle.displayLabel(brew.shotStyle))
                             if (drink.usesMilk) {
                                 add(if (milk != MilkType.NONE) "${drink.label} (${milk.label})" else drink.label)
                             }
@@ -971,7 +971,7 @@ private fun BrewDetailSheet(
                                 add(brew.dripper.ifBlank { "Filter" })
                                 if (brew.pourCount > 0) add("${brew.pourCount} pours")
                             } else {
-                                add(style.label)
+                                add(ShotStyle.displayLabel(brew.shotStyle))
                                 add(pressure.label)
                             }
                             add(formatLedgerTimestamp(brew.createdAt))
