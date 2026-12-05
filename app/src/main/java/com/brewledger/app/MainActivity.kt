@@ -393,6 +393,7 @@ fun BrewLedgerApp(
                 onToggleFrozenDose = viewModel::toggleFrozenDose,
                 onTogglePuckPrepTag = viewModel::togglePuckPrepTag,
                 onSelectExtraction = viewModel::setExtractionLevel,
+                onApplySuggestedTweak = viewModel::applySuggestedTweak,
                 onSetSensoryScore = viewModel::setSensoryScore,
                 onToggleFavorite = viewModel::toggleActiveFavorite,
                 onToggleDialedIn = viewModel::toggleActiveDialedIn,

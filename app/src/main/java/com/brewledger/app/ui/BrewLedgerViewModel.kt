@@ -18,6 +18,7 @@ import com.brewledger.app.data.MilkType
 import com.brewledger.app.data.PressureProfile
 import com.brewledger.app.data.ShotProfileEntity
 import com.brewledger.app.data.ShotStyle
+import com.brewledger.app.data.SuggestedTweak
 import com.brewledger.app.sync.SheetsSyncEngine
 import com.brewledger.app.sync.SyncConfigState
 import com.brewledger.app.sync.SyncConfigStore
@@ -539,6 +540,18 @@ class BrewLedgerViewModel(
 
     fun setExtractionLevel(level: ExtractionLevel) {
         _activeBrew.update { it.copy(extractionLevel = level) }
+    }
+
+    fun applySuggestedTweak(tweak: SuggestedTweak, label: String) {
+        val state = _activeBrew.value
+        when (tweak) {
+            is SuggestedTweak.GrindDelta -> stepGrindSize(tweak.delta)
+            is SuggestedTweak.YieldDelta -> updateYield(state.yieldGrams + tweak.deltaGrams)
+            is SuggestedTweak.TempDelta -> updateTemperature(state.temperatureCelsius + tweak.deltaCelsius)
+            is SuggestedTweak.BloomDelta -> updatePreInfusionSeconds(state.preInfusionSeconds + tweak.deltaSeconds)
+            is SuggestedTweak.PourCountDelta -> updatePourCount(state.pourCount + tweak.deltaPours)
+        }
+        _snackbarMessage.value = "Applied: $label"
     }
 
     fun setSensoryScore(dimension: String, score: Int) {

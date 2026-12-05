@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Coffee
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -85,6 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brewledger.app.data.BeanStorageState
+import com.brewledger.app.data.BrewAdvisor
 import com.brewledger.app.data.BrewMath
 import com.brewledger.app.data.BrewMode
 import com.brewledger.app.data.CoffeeBeanEntity
@@ -96,6 +99,7 @@ import com.brewledger.app.data.MilkType
 import com.brewledger.app.data.PressureProfile
 import com.brewledger.app.data.ShotProfileEntity
 import com.brewledger.app.data.ShotStyle
+import com.brewledger.app.data.SuggestedTweak
 import com.brewledger.app.ui.ActiveBrewState
 import com.brewledger.app.ui.TimerPhase
 import com.brewledger.app.ui.components.CoffeeBeansIcon
@@ -136,6 +140,7 @@ fun BrewTrackerScreen(
     onToggleFrozenDose: () -> Unit,
     onTogglePuckPrepTag: (String) -> Unit,
     onSelectExtraction: (ExtractionLevel) -> Unit,
+    onApplySuggestedTweak: (SuggestedTweak, String) -> Unit,
     onSetSensoryScore: (String, Int) -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleDialedIn: () -> Unit,
@@ -892,11 +897,47 @@ fun BrewTrackerScreen(
                     }
                 }
 
+                val recommendation = BrewAdvisor.advise(
+                    mode = state.brewMode,
+                    level = state.extractionLevel,
+                    timeSeconds = state.timeSeconds,
+                    targetMinSec = state.targetMinSec,
+                    targetMaxSec = state.targetMaxSec,
+                    doseGrams = state.doseGrams,
+                    yieldGrams = state.yieldGrams,
+                    temperatureCelsius = state.temperatureCelsius,
+                    pourCount = state.pourCount,
+                    grindSize = state.grindSize
+                )
+
                 Text(
-                    text = state.extractionLevel.hint,
+                    text = recommendation.advice,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                val tweak = recommendation.action
+                val tweakLabel = recommendation.actionLabel
+                if (tweak != null && tweakLabel != null) {
+                    AssistChip(
+                        onClick = { onApplySuggestedTweak(tweak, tweakLabel) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.AutoFixHigh,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = "Apply for next brew: $tweakLabel",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    )
+                }
             }
         }
 

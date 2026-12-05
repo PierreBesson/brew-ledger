@@ -103,6 +103,58 @@ class BrewMathTest {
     }
 
     @Test
+    fun brewAdvisor_catchesSlowSourEspressoChanneling() {
+        val reco = BrewAdvisor.advise(
+            mode = BrewMode.ESPRESSO,
+            level = ExtractionLevel.UNDER,
+            timeSeconds = 48.0,
+            targetMinSec = 25.0,
+            targetMaxSec = 40.0,
+            doseGrams = 20.0,
+            yieldGrams = 54.0,
+            temperatureCelsius = 91.0,
+            pourCount = 0,
+            grindSize = "17.0"
+        )
+        assertTrue(reco.advice.contains("channeling", ignoreCase = true))
+        assertEquals(SuggestedTweak.GrindDelta(0.5), reco.action)
+    }
+
+    @Test
+    fun brewAdvisor_suggestsFinerForFastSourFilter() {
+        val reco = BrewAdvisor.advise(
+            mode = BrewMode.FILTER,
+            level = ExtractionLevel.UNDER,
+            timeSeconds = 140.0,
+            targetMinSec = 175.0,
+            targetMaxSec = 200.0,
+            doseGrams = 12.0,
+            yieldGrams = 200.0,
+            temperatureCelsius = 91.0,
+            pourCount = 5,
+            grindSize = "19.0"
+        )
+        assertEquals(SuggestedTweak.GrindDelta(-0.5), reco.action)
+    }
+
+    @Test
+    fun brewAdvisor_suggestsFewerPoursForOnTimeBitterFilter() {
+        val reco = BrewAdvisor.advise(
+            mode = BrewMode.FILTER,
+            level = ExtractionLevel.OVER,
+            timeSeconds = 190.0,
+            targetMinSec = 175.0,
+            targetMaxSec = 200.0,
+            doseGrams = 12.0,
+            yieldGrams = 200.0,
+            temperatureCelsius = 91.0,
+            pourCount = 5,
+            grindSize = "19.0"
+        )
+        assertEquals(SuggestedTweak.PourCountDelta(-1), reco.action)
+    }
+
+    @Test
     fun enums_fallbackGracefullyOnUnknownName() {
         assertEquals(ExtractionLevel.BALANCED, ExtractionLevel.fromNameOrDefault("UNKNOWN"))
         assertEquals(RoastLevel.MEDIUM, RoastLevel.fromNameOrDefault("UNKNOWN"))
