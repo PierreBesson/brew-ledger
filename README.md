@@ -16,6 +16,14 @@ A Material 3 Android app for tracking espresso dial-ins and past brews, inspired
 - Room (SQLite) local persistence
 - Android Gradle Plugin `8.5.2`, `compileSdk 35`, `minSdk 26`
 
+## Updating Substance Roasted Coffees
+The app bundles the coffees currently listed on [substancecafe.com/boutique](https://www.substancecafe.com/boutique/) in `app/src/main/assets/substance_coffees.json` under the **"Substance roasted coffees"** section.
+
+To refresh the catalog with the latest boutique releases:
+```bash
+python3 scripts/update_substance_coffees.py
+```
+
 ## Building
 ```bash
 ./gradlew testDebugUnitTest assembleDebug

@@ -11,7 +11,7 @@ import androidx.room.RoomDatabase
         EquipmentProfileEntity::class,
         BrewEntryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class BrewLedgerDatabase : RoomDatabase() {

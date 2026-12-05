@@ -21,6 +21,7 @@ data class CoffeeBeanEntity(
     val process: String = "",
     val tastingNotes: String = "",
     val comments: String = "",
+    val isSubstanceCatalog: Boolean = false,
     val isArchived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )

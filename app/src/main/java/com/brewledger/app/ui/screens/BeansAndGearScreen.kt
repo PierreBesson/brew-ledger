@@ -90,6 +90,9 @@ fun BeansAndGearScreen(
         mutableStateOf(equipment?.otherAccessories.orEmpty())
     }
 
+    val customBeans = remember(beans) { beans.filter { !it.isSubstanceCatalog } }
+    val substanceBeans = remember(beans) { beans.filter { it.isSubstanceCatalog } }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -114,7 +117,8 @@ fun BeansAndGearScreen(
                         isCreatingNewBean = true
                         editingBean = CoffeeBeanEntity(
                             name = "",
-                            roastDateEpochMillis = System.currentTimeMillis()
+                            roastDateEpochMillis = System.currentTimeMillis(),
+                            isSubstanceCatalog = false
                         )
                     },
                     shape = RoundedCornerShape(14.dp)
@@ -126,19 +130,72 @@ fun BeansAndGearScreen(
             }
         }
 
-        items(beans, key = { it.id }) { bean ->
-            val beanBrews = brews.filter { it.coffeeBeanId == bean.id }
-            val dialedIn = beanBrews.firstOrNull { it.isDialedIn }
-            BeanLedgerCard(
-                bean = bean,
-                shotCount = beanBrews.size,
-                dialedInBrew = dialedIn,
-                onBrewClick = { onBrewWithBean(bean) },
-                onEditClick = {
-                    isCreatingNewBean = false
-                    editingBean = bean
+        if (customBeans.isNotEmpty()) {
+            items(customBeans, key = { it.id }) { bean ->
+                val beanBrews = brews.filter { it.coffeeBeanId == bean.id }
+                val dialedIn = beanBrews.firstOrNull { it.isDialedIn }
+                BeanLedgerCard(
+                    bean = bean,
+                    shotCount = beanBrews.size,
+                    dialedInBrew = dialedIn,
+                    onBrewClick = { onBrewWithBean(bean) },
+                    onEditClick = {
+                        isCreatingNewBean = false
+                        editingBean = bean
+                    }
+                )
+            }
+        }
+
+        if (substanceBeans.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (customBeans.isNotEmpty()) 6.dp else 0.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Substance roasted coffees",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        Text(
+                            text = "Boutique selection • substancecafe.com",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            text = "${substanceBeans.size} lots",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
-            )
+            }
+
+            items(substanceBeans, key = { it.id }) { bean ->
+                val beanBrews = brews.filter { it.coffeeBeanId == bean.id }
+                val dialedIn = beanBrews.firstOrNull { it.isDialedIn }
+                BeanLedgerCard(
+                    bean = bean,
+                    shotCount = beanBrews.size,
+                    dialedInBrew = dialedIn,
+                    onBrewClick = { onBrewWithBean(bean) },
+                    onEditClick = {
+                        isCreatingNewBean = false
+                        editingBean = bean
+                    }
+                )
+            }
         }
 
         // Equipment & Water Chemistry Setup
