@@ -177,7 +177,7 @@ fun BaristaGuideScreen(
             eyebrow = "JOACHIM'S FILTER METHOD",
             title = "Substance V60 • 12g / 200g • 5 Pours",
             rows = listOf(
-                "Gear & Water" to "Hario V60-01 ceramic, CAFEC Abaca paper (rinse with 100g), 91°C water (2GH/1KH)",
+                "Gear & Water" to "Hario V60 ceramic, CAFEC Abaca paper (rinse with 100g), 91°C water (2GH/1KH)",
                 "5-Pour Clock" to "0:00 → 30g bloom • 0:30 → 70g • 1:00 → 110g • 1:30 → 160g • 2:00 → 200g",
                 "Agitation" to "Fast 3–4s pours with big horizontal spirals reaching the edges of the coffee bed",
                 "Drawdown" to "Target 3:00–3:15 total; remove dripper 10s after water disappears from the top bed"

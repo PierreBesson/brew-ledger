@@ -30,6 +30,8 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
@@ -113,6 +115,7 @@ fun LedgerHistoryScreen(
 ) {
     var inspectedBrew by remember { mutableStateOf<BrewEntryEntity?>(null) }
     var viewMode by rememberSaveable { mutableStateOf(HistoryViewMode.LIST) }
+    var collapsedDays by remember { mutableStateOf(setOf<LocalDate>()) }
 
     val dialedInCount = allBrews.count { it.isDialedIn }
     val favoriteCount = allBrews.count { it.isFavorite }
@@ -353,24 +356,34 @@ fun LedgerHistoryScreen(
                 )
             }
         } else {
-            // === TIMELINE VIEW ===
+            // === TIMELINE VIEW (with foldable days) ===
             groupedByDay.forEach { (date, dayBrews) ->
+                val isCollapsed = date in collapsedDays
                 item(key = "day-$date") {
-                    TimelineDayHeader(date = date, count = dayBrews.size)
-                }
-                itemsIndexed(dayBrews, key = { _, b -> "tl-${b.id}" }) { index, brew ->
-                    val deltas = previousShotById[brew.id]?.let { prev ->
-                        BrewMath.computeShotDeltas(brew, prev)
-                    }.orEmpty()
-                    TimelineBrewRow(
-                        brew = brew,
-                        deltas = deltas,
-                        isFirst = index == 0,
-                        isLast = index == dayBrews.lastIndex,
-                        onClick = { inspectedBrew = brew },
-                        onToggleFavorite = { onToggleFavorite(brew) },
-                        onToggleDialedIn = { onToggleDialedIn(brew) }
+                    TimelineDayHeader(
+                        date = date,
+                        count = dayBrews.size,
+                        isCollapsed = isCollapsed,
+                        onToggleCollapse = {
+                            collapsedDays = if (isCollapsed) collapsedDays - date else collapsedDays + date
+                        }
                     )
+                }
+                if (!isCollapsed) {
+                    itemsIndexed(dayBrews, key = { _, b -> "tl-${b.id}" }) { index, brew ->
+                        val deltas = previousShotById[brew.id]?.let { prev ->
+                            BrewMath.computeShotDeltas(brew, prev)
+                        }.orEmpty()
+                        TimelineBrewRow(
+                            brew = brew,
+                            deltas = deltas,
+                            isFirst = index == 0,
+                            isLast = index == dayBrews.lastIndex,
+                            onClick = { inspectedBrew = brew },
+                            onToggleFavorite = { onToggleFavorite(brew) },
+                            onToggleDialedIn = { onToggleDialedIn(brew) }
+                        )
+                    }
                 }
             }
         }
@@ -400,31 +413,57 @@ fun LedgerHistoryScreen(
 }
 
 @Composable
-private fun TimelineDayHeader(date: LocalDate, count: Int) {
+private fun TimelineDayHeader(
+    date: LocalDate,
+    count: Int,
+    isCollapsed: Boolean,
+    onToggleCollapse: () -> Unit
+) {
     val today = LocalDate.now()
     val label = when (date) {
         today -> "Today"
         today.minusDays(1) -> "Yesterday"
         else -> date.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
     }
-    Row(
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onToggleCollapse)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.secondary,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "$count ${if (count == 1) "brew" else "brews"}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.secondary,
+                fontWeight = FontWeight.Bold
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "$count ${if (count == 1) "brew" else "brews"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Icon(
+                    imageVector = if (isCollapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                    contentDescription = if (isCollapsed) "Expand day" else "Fold day",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
     }
 }
 

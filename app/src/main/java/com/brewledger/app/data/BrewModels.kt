@@ -20,7 +20,7 @@ enum class BrewMode(val label: String) {
 }
 
 enum class FilterDripper(val label: String) {
-    HARIO_V60_01("Hario V60-01"),
+    HARIO_V60_01("Hario V60"),
     ORIGAMI("Origami"),
     OREA("Orea Flat"),
     KALITA("Kalita Wave"),
@@ -28,7 +28,9 @@ enum class FilterDripper(val label: String) {
 
     companion object {
         fun fromNameOrDefault(name: String): FilterDripper =
-            entries.firstOrNull { it.name == name || it.label == name } ?: HARIO_V60_01
+            entries.firstOrNull {
+                it.name == name || it.label == name || (name == "Hario V60-01" && it == HARIO_V60_01)
+            } ?: HARIO_V60_01
     }
 }
 

@@ -57,10 +57,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +94,7 @@ import com.brewledger.app.data.PressureProfile
 import com.brewledger.app.data.ShotStyle
 import com.brewledger.app.ui.ActiveBrewState
 import com.brewledger.app.ui.TimerPhase
+import com.brewledger.app.ui.components.CoffeeBeansIcon
 import com.brewledger.app.ui.theme.DialedInGreen
 import com.brewledger.app.ui.theme.ExtractionBalancedColor
 import com.brewledger.app.ui.theme.ExtractionOverColor
@@ -153,125 +156,221 @@ fun BrewTrackerScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Active Coffee Bean Selector Card
-        Box {
-            Card(
-                onClick = { beanMenuExpanded = true },
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        Card(
+            onClick = { beanMenuExpanded = true },
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Coffee,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                    Icon(
+                        imageVector = CoffeeBeansIcon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = selectedBean?.name ?: state.customCoffeeName.ifBlank { "Select Coffee Bean" },
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val subtitleParts = buildList {
+                        selectedBean?.roaster?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        if (selectedBean != null) {
+                            val storage = BeanStorageState.fromNameOrDefault(selectedBean.storageState)
+                            val days = BrewMath.effectiveDaysOffRoast(
+                                selectedBean.roastDateEpochMillis,
+                                selectedBean.frozenDateEpochMillis,
+                                storage
+                            )
+                            if (days != null) {
+                                add(
+                                    if (storage == BeanStorageState.FROZEN) {
+                                        "Frozen at ${days}d"
+                                    } else {
+                                        "${days}d since roast"
+                                    }
+                                )
+                            }
+                        }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    if (subtitleParts.isNotEmpty()) {
                         Text(
-                            text = selectedBean?.name ?: state.customCoffeeName.ifBlank { "Select Coffee Bean" },
-                            style = MaterialTheme.typography.titleMedium,
+                            text = subtitleParts.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val subtitleParts = buildList {
-                            selectedBean?.roaster?.takeIf { it.isNotBlank() }?.let { add(it) }
-                            if (selectedBean != null) {
-                                val storage = BeanStorageState.fromNameOrDefault(selectedBean.storageState)
-                                val days = BrewMath.effectiveDaysOffRoast(
-                                    selectedBean.roastDateEpochMillis,
-                                    selectedBean.frozenDateEpochMillis,
-                                    storage
+                    }
+                    state.loadedFromLabel?.let { label ->
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.Filled.ExpandMore,
+                    contentDescription = "Switch coffee",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (beanMenuExpanded) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { beanMenuExpanded = false },
+                sheetState = sheetState
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 24.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = CoffeeBeansIcon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Select Coffee",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        }
+                        Text(
+                            text = "${beans.size} available",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    beans.forEachIndexed { index, bean ->
+                        val isSelected = bean.id == state.selectedBeanId
+                        val storage = BeanStorageState.fromNameOrDefault(bean.storageState)
+                        val days = BrewMath.effectiveDaysOffRoast(
+                            bean.roastDateEpochMillis,
+                            bean.frozenDateEpochMillis,
+                            storage
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                                    else Color.Transparent
                                 )
-                                if (days != null) {
-                                    add(
-                                        if (storage == BeanStorageState.FROZEN) {
-                                            "Frozen at ${days}d"
-                                        } else {
-                                            "${days}d off roast"
-                                        }
+                                .clickable {
+                                    beanMenuExpanded = false
+                                    onSelectBean(bean)
+                                }
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = bean.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                )
+                                val meta = buildList {
+                                    if (bean.roaster.isNotBlank()) add(bean.roaster)
+                                    if (bean.origin.isNotBlank()) add(bean.origin)
+                                    if (days != null) {
+                                        add(
+                                            if (storage == BeanStorageState.FROZEN) "Frozen at ${days}d"
+                                            else "${days}d since roast"
+                                        )
+                                    }
+                                }.joinToString(" • ")
+                                if (meta.isNotBlank()) {
+                                    Text(
+                                        text = meta,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
+                            if (isSelected) {
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
-                        if (subtitleParts.isNotEmpty()) {
-                            Text(
-                                text = subtitleParts.joinToString(" • "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        state.loadedFromLabel?.let { label ->
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary
+                        if (index < beans.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
                             )
                         }
                     }
-                    Icon(
-                        imageVector = Icons.Filled.ExpandMore,
-                        contentDescription = "Switch coffee",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
 
-            DropdownMenu(
-                expanded = beanMenuExpanded,
-                onDismissRequest = { beanMenuExpanded = false }
-            ) {
-                beans.forEach { bean ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(bean.name, style = MaterialTheme.typography.bodyLarge)
-                                if (bean.roaster.isNotBlank()) {
-                                    Text(
-                                        bean.roaster,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                beanMenuExpanded = false
+                                onNavigateToBeans()
                             }
-                        },
-                        onClick = {
-                            beanMenuExpanded = false
-                            onSelectBean(bean)
-                        }
-                    )
-                }
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = {
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Text(
-                            "+ Add or Manage Beans",
+                            text = "Add or Manage Beans",
+                            style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.secondary,
                             fontWeight = FontWeight.SemiBold
                         )
-                    },
-                    onClick = {
-                        beanMenuExpanded = false
-                        onNavigateToBeans()
                     }
-                )
+                }
             }
         }
 

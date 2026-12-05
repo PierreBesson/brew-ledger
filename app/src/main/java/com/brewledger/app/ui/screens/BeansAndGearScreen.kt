@@ -310,7 +310,7 @@ fun BeansAndGearScreen(
                         value = accessories,
                         onValueChange = { accessories = it },
                         label = { Text("Prep & Tools (WDT, Hog, Dripper)") },
-                        placeholder = { Text("e.g., WDT, Hog tool, V60-01, CAFEC Abaca") },
+                        placeholder = { Text("e.g., WDT, Hog tool, V60, CAFEC Abaca") },
                         minLines = 2,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
