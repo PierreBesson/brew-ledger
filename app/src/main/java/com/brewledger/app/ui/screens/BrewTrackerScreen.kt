@@ -394,7 +394,7 @@ fun BrewTrackerScreen(
         if (isFilter) {
             // Pour count stepper for Filter mode (default 5 pours per Joachim)
             NumericStepperCard(
-                label = "POURS (JOACHIM RECO: 5 POURS)",
+                label = "POURS",
                 valueText = "${state.pourCount} pours",
                 onDecrement = { onUpdatePourCount(state.pourCount - 1) },
                 onIncrement = { onUpdatePourCount(state.pourCount + 1) },
@@ -1115,7 +1115,7 @@ private fun FilterPourTimerHeroCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "JOACHIM POUR SCHEDULE (${BrewMath.formatGrams(state.doseGrams)} → ${BrewMath.formatGrams(state.yieldGrams)})",
+                        text = "POUR SCHEDULE (${BrewMath.formatGrams(state.doseGrams)} → ${BrewMath.formatGrams(state.yieldGrams)})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.Bold

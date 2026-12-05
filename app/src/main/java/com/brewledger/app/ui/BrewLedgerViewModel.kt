@@ -195,7 +195,7 @@ class BrewLedgerViewModel(
                     filterDripper = FilterDripper.HARIO_V60_01,
                     filterPaper = FilterPaper.CAFEC_ABACA,
                     showStirReminder = false,
-                    loadedFromLabel = "Joachim V60 preset • 12g / 200g • 5 pours"
+                    loadedFromLabel = "V60 preset • 12g / 200g • 5 pours"
                 )
             }
         } else {
@@ -260,7 +260,7 @@ class BrewLedgerViewModel(
                             isFavorite = false,
                             isDialedIn = false,
                             showStirReminder = false,
-                            loadedFromLabel = "Joachim V60 preset • 12g / 200g • 5 pours"
+                            loadedFromLabel = "V60 preset • 12g / 200g • 5 pours"
                         )
                     }
                 } else {

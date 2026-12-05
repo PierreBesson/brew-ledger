@@ -120,60 +120,75 @@ fun BrewLedgerApp(
                 navigationIcon = {
                     val isFilter = activeBrew.brewMode == BrewMode.FILTER
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isFilter) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (isFilter) MaterialTheme.colorScheme.secondary
-                            else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier
-                            .padding(start = 12.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { viewModel.toggleBrewMode() }
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.padding(start = 12.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Icon(
-                                imageVector = if (isFilter) Icons.Filled.FilterAlt else Icons.Filled.LocalCafe,
-                                contentDescription = "Switch between Espresso and Filter mode",
-                                tint = if (isFilter) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = activeBrew.brewMode.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isFilter) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (!isFilter) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { viewModel.setBrewMode(BrewMode.ESPRESSO) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.LocalCafe,
+                                    contentDescription = "Espresso mode",
+                                    tint = if (!isFilter) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                        .size(16.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isFilter) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { viewModel.setBrewMode(BrewMode.FILTER) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FilterAlt,
+                                    contentDescription = "Filter mode",
+                                    tint = if (isFilter) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                        .size(16.dp)
+                                )
+                            }
                         }
                     }
                 },
                 title = {
-                    Text(
-                        text = when (selectedTab) {
-                            BrewTab.BREW -> "BrewLog"
-                            BrewTab.LEDGER -> "Past Brews"
-                            BrewTab.BEANS -> "Beans & Gear"
-                            BrewTab.GUIDE -> "Dial-In Guide"
-                        },
-                        style = MaterialTheme.typography.titleLarge
-                    )
+                    androidx.compose.foundation.layout.Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = when (selectedTab) {
+                                BrewTab.BREW -> "BrewLog"
+                                BrewTab.LEDGER -> "Past Brews"
+                                BrewTab.BEANS -> "Beans & Gear"
+                                BrewTab.GUIDE -> "Dial-In Guide"
+                            },
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        if (selectedTab == BrewTab.BREW) {
+                            Text(
+                                text = activeBrew.brewMode.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 },
                 actions = {
                     IconButton(onClick = onToggleTheme) {
