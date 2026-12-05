@@ -17,6 +17,12 @@ import com.brewledger.app.data.FilterPaper
 import com.brewledger.app.data.MilkType
 import com.brewledger.app.data.PressureProfile
 import com.brewledger.app.data.ShotStyle
+import com.brewledger.app.sync.SheetsSyncEngine
+import com.brewledger.app.sync.SyncConfigState
+import com.brewledger.app.sync.SyncConfigStore
+import com.brewledger.app.sync.SyncOutcome
+import com.brewledger.app.sync.SyncStatus
+import com.brewledger.app.sync.SyncWorkScheduler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -97,7 +103,10 @@ data class LedgerUiState(
 )
 
 class BrewLedgerViewModel(
-    private val repository: BrewRepository
+    private val repository: BrewRepository,
+    private val syncConfigStore: SyncConfigStore? = null,
+    private val syncEngine: SheetsSyncEngine? = null,
+    private val syncScheduler: SyncWorkScheduler? = null
 ) : ViewModel() {
 
     val activeBeans: StateFlow<List<CoffeeBeanEntity>> = repository.activeBeans
@@ -111,6 +120,12 @@ class BrewLedgerViewModel(
 
     val allBrews: StateFlow<List<BrewEntryEntity>> = repository.allBrews
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val syncConfig: StateFlow<SyncConfigState> = syncConfigStore?.state
+        ?: MutableStateFlow(SyncConfigState()).asStateFlow()
+
+    val pendingSyncCount: StateFlow<Int> = repository.pendingSyncCount
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private val _activeBrew = MutableStateFlow(ActiveBrewState())
     val activeBrew: StateFlow<ActiveBrewState> = _activeBrew.asStateFlow()
@@ -774,10 +789,122 @@ class BrewLedgerViewModel(
         }
     }
 
-    class Factory(private val repository: BrewRepository) : ViewModelProvider.Factory {
+    // ---- Google Sheets Auto-Sync Actions ----
+
+    fun enableAutoSyncAfterAuth() {
+        syncConfigStore?.update {
+            it.copy(
+                isAutoSyncEnabled = true,
+                syncStatus = SyncStatus.IDLE,
+                lastErrorMessage = null
+            )
+        }
+        syncScheduler?.schedulePeriodicSync()
+        triggerManualSync(showSnackbarOnSuccess = true)
+    }
+
+    fun disableAutoSync() {
+        syncScheduler?.cancelAllSyncWork()
+        syncConfigStore?.update {
+            it.copy(
+                isAutoSyncEnabled = false,
+                syncStatus = SyncStatus.DISABLED,
+                lastErrorMessage = null
+            )
+        }
+        _snackbarMessage.value = "Google Sheets auto-sync paused"
+    }
+
+    fun reportSyncError(message: String) {
+        syncConfigStore?.update {
+            it.copy(
+                syncStatus = if (it.isAutoSyncEnabled) SyncStatus.ERROR else SyncStatus.DISABLED,
+                lastErrorMessage = message
+            )
+        }
+        _snackbarMessage.value = message
+    }
+
+    fun triggerManualSync(showSnackbarOnSuccess: Boolean = true) {
+        val engine = syncEngine ?: return
+        viewModelScope.launch {
+            when (val outcome = engine.sync(forceEvenIfDisabled = true)) {
+                is SyncOutcome.Success -> {
+                    if (showSnackbarOnSuccess) {
+                        _snackbarMessage.value = "Google Sheets synced: ${outcome.stats.formatSummary()}"
+                    }
+                }
+                SyncOutcome.ReauthRequired -> {
+                    _snackbarMessage.value = "Google authorization needed to sync"
+                }
+                SyncOutcome.SpreadsheetMissing -> {
+                    _snackbarMessage.value = "Linked spreadsheet missing — tap Recreate Sheet"
+                }
+                is SyncOutcome.RetryLater -> {
+                    syncScheduler?.enqueueImmediateSync()
+                    if (showSnackbarOnSuccess) {
+                        _snackbarMessage.value = "Offline — queued to sync automatically when online"
+                    }
+                }
+                is SyncOutcome.PermanentError -> {
+                    _snackbarMessage.value = outcome.reason
+                }
+                SyncOutcome.Disabled -> Unit
+            }
+        }
+    }
+
+    fun syncOnForegroundIfEnabled() {
+        val config = syncConfig.value
+        if (!config.isAutoSyncEnabled) return
+        if (config.syncStatus == SyncStatus.REAUTH_REQUIRED ||
+            config.syncStatus == SyncStatus.SPREADSHEET_MISSING ||
+            config.syncStatus == SyncStatus.SYNCING
+        ) {
+            return
+        }
+        syncScheduler?.enqueueImmediateSync()
+    }
+
+    fun recreateSpreadsheet() {
+        viewModelScope.launch {
+            repository.resetAllSyncMetadata()
+            syncConfigStore?.update {
+                it.copy(
+                    spreadsheetId = null,
+                    spreadsheetUrl = null,
+                    spreadsheetTitle = null,
+                    syncStatus = SyncStatus.IDLE,
+                    lastErrorMessage = null
+                )
+            }
+            triggerManualSync(showSnackbarOnSuccess = true)
+        }
+    }
+
+    fun disconnectGoogleSheets() {
+        viewModelScope.launch {
+            syncScheduler?.cancelAllSyncWork()
+            repository.resetAllSyncMetadata()
+            syncConfigStore?.clearConnection()
+            _snackbarMessage.value = "Disconnected from Google Sheets (your spreadsheet remains in Drive)"
+        }
+    }
+
+    class Factory(
+        private val repository: BrewRepository,
+        private val syncConfigStore: SyncConfigStore? = null,
+        private val syncEngine: SheetsSyncEngine? = null,
+        private val syncScheduler: SyncWorkScheduler? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return BrewLedgerViewModel(repository) as T
+            return BrewLedgerViewModel(
+                repository = repository,
+                syncConfigStore = syncConfigStore,
+                syncEngine = syncEngine,
+                syncScheduler = syncScheduler
+            ) as T
         }
     }
 }

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -11,7 +13,7 @@ import androidx.room.RoomDatabase
         EquipmentProfileEntity::class,
         BrewEntryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class BrewLedgerDatabase : RoomDatabase() {
@@ -23,6 +25,58 @@ abstract class BrewLedgerDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: BrewLedgerDatabase? = null
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE coffee_beans ADD COLUMN syncUuid TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE coffee_beans ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE coffee_beans ADD COLUMN lastSyncedAt INTEGER")
+                db.execSQL("ALTER TABLE coffee_beans ADD COLUMN lastSyncedHash TEXT")
+                db.execSQL("ALTER TABLE coffee_beans ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    UPDATE coffee_beans
+                    SET syncUuid = lower(
+                        hex(randomblob(4)) || '-' ||
+                        hex(randomblob(2)) || '-4' ||
+                        substr(hex(randomblob(2)), 2) || '-' ||
+                        substr('89ab', abs(random()) % 4 + 1, 1) ||
+                        substr(hex(randomblob(2)), 2) || '-' ||
+                        hex(randomblob(6))
+                    ),
+                    updatedAt = createdAt
+                    WHERE syncUuid = ''
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_coffee_beans_syncUuid ON coffee_beans(syncUuid)"
+                )
+
+                db.execSQL("ALTER TABLE brew_entries ADD COLUMN syncUuid TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE brew_entries ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE brew_entries ADD COLUMN lastSyncedAt INTEGER")
+                db.execSQL("ALTER TABLE brew_entries ADD COLUMN lastSyncedHash TEXT")
+                db.execSQL("ALTER TABLE brew_entries ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    UPDATE brew_entries
+                    SET syncUuid = lower(
+                        hex(randomblob(4)) || '-' ||
+                        hex(randomblob(2)) || '-4' ||
+                        substr(hex(randomblob(2)), 2) || '-' ||
+                        substr('89ab', abs(random()) % 4 + 1, 1) ||
+                        substr(hex(randomblob(2)), 2) || '-' ||
+                        hex(randomblob(6))
+                    ),
+                    updatedAt = createdAt
+                    WHERE syncUuid = ''
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_brew_entries_syncUuid ON brew_entries(syncUuid)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): BrewLedgerDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -30,6 +84,7 @@ abstract class BrewLedgerDatabase : RoomDatabase() {
                     BrewLedgerDatabase::class.java,
                     "brew_ledger.db"
                 )
+                    .addMigrations(MIGRATION_4_5)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

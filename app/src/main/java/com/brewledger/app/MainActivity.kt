@@ -1,9 +1,15 @@
 package com.brewledger.app
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -14,6 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FilterAlt
@@ -21,6 +31,8 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -35,28 +47,42 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.brewledger.app.data.BrewMode
+import com.brewledger.app.sync.GoogleAuthManager
+import com.brewledger.app.sync.GoogleAuthResult
+import com.brewledger.app.sync.SyncStatus
 import com.brewledger.app.ui.BrewLedgerViewModel
 import com.brewledger.app.ui.components.PortafilterIcon
 import com.brewledger.app.ui.screens.BaristaGuideScreen
 import com.brewledger.app.ui.screens.BeansAndGearScreen
 import com.brewledger.app.ui.screens.BrewTrackerScreen
+import com.brewledger.app.ui.screens.GoogleSyncSheet
 import com.brewledger.app.ui.screens.LedgerHistoryScreen
 import com.brewledger.app.ui.theme.BrewLedgerTheme
+import com.brewledger.app.ui.theme.DialedInGreen
+import com.brewledger.app.ui.theme.ExtractionOverColor
+import com.brewledger.app.ui.theme.ExtractionUnderColor
+import kotlinx.coroutines.launch
 
 enum class BrewTab(val label: String, val icon: ImageVector) {
     BREW("Brew", Icons.Filled.Timer),
@@ -77,10 +103,16 @@ class MainActivity : ComponentActivity() {
 
             BrewLedgerTheme(darkTheme = useDarkTheme) {
                 val viewModel: BrewLedgerViewModel = viewModel(
-                    factory = BrewLedgerViewModel.Factory(app.repository)
+                    factory = BrewLedgerViewModel.Factory(
+                        repository = app.repository,
+                        syncConfigStore = app.syncPreferences,
+                        syncEngine = app.sheetsSyncEngine,
+                        syncScheduler = app.syncScheduler
+                    )
                 )
                 BrewLedgerApp(
                     viewModel = viewModel,
+                    googleAuthManager = app.googleAuthManager,
                     isDarkTheme = useDarkTheme,
                     onToggleTheme = { darkThemeOverride = !useDarkTheme }
                 )
@@ -93,11 +125,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun BrewLedgerApp(
     viewModel: BrewLedgerViewModel,
+    googleAuthManager: GoogleAuthManager,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(BrewTab.BREW) }
+    var showSyncSheet by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val activeBeans by viewModel.activeBeans.collectAsStateWithLifecycle()
     val allBeans by viewModel.allBeans.collectAsStateWithLifecycle()
@@ -107,12 +144,73 @@ fun BrewLedgerApp(
     val activeBrew by viewModel.activeBrew.collectAsStateWithLifecycle()
     val ledgerState by viewModel.ledgerState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+    val syncConfig by viewModel.syncConfig.collectAsStateWithLifecycle()
+    val pendingSyncCount by viewModel.pendingSyncCount.collectAsStateWithLifecycle()
+
+    val authConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { activityResult ->
+        if (activityResult.resultCode == Activity.RESULT_OK) {
+            when (val res = googleAuthManager.handleAuthorizationResultIntent(activityResult.data)) {
+                is GoogleAuthResult.Authorized -> viewModel.enableAutoSyncAfterAuth()
+                is GoogleAuthResult.Error -> viewModel.reportSyncError(res.message)
+                is GoogleAuthResult.NeedsConsent -> viewModel.reportSyncError("Additional Google consent required.")
+            }
+        } else {
+            viewModel.reportSyncError("Google Sheets authorization was cancelled.")
+        }
+    }
+
+    fun startGoogleAuthFlow() {
+        coroutineScope.launch {
+            when (val res = googleAuthManager.requestAuthorization()) {
+                is GoogleAuthResult.Authorized -> viewModel.enableAutoSyncAfterAuth()
+                is GoogleAuthResult.NeedsConsent -> {
+                    val req = IntentSenderRequest.Builder(res.pendingIntent.intentSender).build()
+                    authConsentLauncher.launch(req)
+                }
+                is GoogleAuthResult.Error -> viewModel.reportSyncError(res.message)
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.syncOnForegroundIfEnabled()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(snackbarMessage) {
         snackbarMessage?.let { message ->
             snackbarHostState.showSnackbar(message)
             viewModel.consumeSnackbar()
         }
+    }
+
+    if (showSyncSheet) {
+        GoogleSyncSheet(
+            syncConfig = syncConfig,
+            pendingSyncCount = pendingSyncCount,
+            onDismiss = { showSyncSheet = false },
+            onToggleAutoSync = { enabled ->
+                if (enabled) startGoogleAuthFlow() else viewModel.disableAutoSync()
+            },
+            onSyncNow = { viewModel.triggerManualSync(showSnackbarOnSuccess = true) },
+            onReconnect = { startGoogleAuthFlow() },
+            onRecreateSpreadsheet = { viewModel.recreateSpreadsheet() },
+            onOpenSpreadsheet = { url ->
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Exception) {
+                    viewModel.reportSyncError("No browser or Google Sheets app found to open link.")
+                }
+            },
+            onDisconnect = { viewModel.disconnectGoogleSheets() }
+        )
     }
 
     Scaffold(
@@ -194,6 +292,50 @@ fun BrewLedgerApp(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showSyncSheet = true }) {
+                        val (syncIcon, syncTint, badgeColor) = when {
+                            !syncConfig.isAutoSyncEnabled -> Triple(
+                                Icons.Filled.CloudOff,
+                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                null
+                            )
+                            syncConfig.syncStatus == SyncStatus.SYNCING -> Triple(
+                                Icons.Filled.CloudSync,
+                                MaterialTheme.colorScheme.secondary,
+                                null
+                            )
+                            syncConfig.syncStatus == SyncStatus.REAUTH_REQUIRED ||
+                                syncConfig.syncStatus == SyncStatus.SPREADSHEET_MISSING ||
+                                syncConfig.syncStatus == SyncStatus.ERROR -> Triple(
+                                Icons.Filled.CloudOff,
+                                ExtractionOverColor,
+                                ExtractionOverColor
+                            )
+                            syncConfig.syncStatus == SyncStatus.OFFLINE_QUEUED || pendingSyncCount > 0 -> Triple(
+                                Icons.Filled.CloudQueue,
+                                ExtractionUnderColor,
+                                ExtractionUnderColor
+                            )
+                            else -> Triple(
+                                Icons.Filled.CloudDone,
+                                DialedInGreen,
+                                null
+                            )
+                        }
+                        BadgedBox(
+                            badge = {
+                                if (badgeColor != null) {
+                                    Badge(containerColor = badgeColor)
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = syncIcon,
+                                contentDescription = "Google Sheets Sync",
+                                tint = syncTint
+                            )
+                        }
+                    }
                     IconButton(onClick = onToggleTheme) {
                         Icon(
                             imageVector = if (isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,

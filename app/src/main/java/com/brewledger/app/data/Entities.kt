@@ -4,8 +4,12 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.util.UUID
 
-@Entity(tableName = "coffee_beans")
+@Entity(
+    tableName = "coffee_beans",
+    indices = [Index(value = ["syncUuid"], unique = true)]
+)
 data class CoffeeBeanEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
@@ -23,7 +27,12 @@ data class CoffeeBeanEntity(
     val comments: String = "",
     val isSubstanceCatalog: Boolean = false,
     val isArchived: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val syncUuid: String = UUID.randomUUID().toString(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val lastSyncedAt: Long? = null,
+    val lastSyncedHash: String? = null,
+    val isDeleted: Boolean = false
 )
 
 @Entity(tableName = "equipment_profiles")
@@ -50,7 +59,11 @@ data class EquipmentProfileEntity(
             onDelete = ForeignKey.SET_NULL
         )
     ],
-    indices = [Index(value = ["coffeeBeanId"]), Index(value = ["createdAt"])]
+    indices = [
+        Index(value = ["coffeeBeanId"]),
+        Index(value = ["createdAt"]),
+        Index(value = ["syncUuid"], unique = true)
+    ]
 )
 data class BrewEntryEntity(
     @PrimaryKey(autoGenerate = true)
@@ -92,5 +105,10 @@ data class BrewEntryEntity(
     val grinderSnapshot: String = "",
     val basketSnapshot: String = "",
     val waterSnapshot: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val syncUuid: String = UUID.randomUUID().toString(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val lastSyncedAt: Long? = null,
+    val lastSyncedHash: String? = null,
+    val isDeleted: Boolean = false
 )

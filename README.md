@@ -9,12 +9,21 @@ A Material 3 Android app for tracking espresso and filter dial-ins, inspired by 
 - **Past Brews Ledger:** Searchable, filterable history (`All`, `Dialed In ✓`, `Favorites ★`, per-bean) with automatic **`vs prev:` dial-in delta pills** and 1-tap **Repeat Recipe**.
 - **Beans & Gear Shelf:** Track roast level (`Ultra-Light` to `Dark`), resting & frozen storage state (pauses aging while frozen), and dedicated **Water Chemistry** (`Water Recipe` & `TDS ppm`) + Equipment setup.
 - **Barista Dial-In Guide:** Interactive *Adjust by Taste* compass and clarity-first espresso reference cards.
+- **Optional Google Sheets Two-Way Auto-Sync:** Opt-in, offline-first WorkManager sync using least-privilege `drive.file` OAuth scope. Auto-creates a formatted 4-tab workbook (**Dashboard** with KPIs & charts, **Dial-In Explorer**, **Brew Log**, and **Beans Shelf**) and syncs edits bidirectionally when connectivity returns.
 - **Material 3 Theme:** Warm 120gsm parchment paper light mode and black faux-leather / gold-foil dark mode with an in-app theme toggle.
 
 ## Tech Stack
 - Kotlin, Jetpack Compose, Material 3
 - Room (SQLite) local persistence
+- AndroidX WorkManager, Google Play Services Identity (`AuthorizationClient`), OkHttp, `kotlinx.serialization`
 - Android Gradle Plugin `8.5.2`, `compileSdk 35`, `minSdk 26`
+
+## Google Sheets Sync Setup (for Device Builds)
+BrewLog uses Google Play Services `AuthorizationClient` with the least-privilege `https://www.googleapis.com/auth/drive.file` scope — no OAuth client secrets are shipped in the APK. To enable live Google Sheets sync on a device:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create/select a project and enable the **Google Sheets API**.
+2. Configure the **OAuth Consent Screen** with the non-sensitive `.../auth/drive.file` scope (and add your Google account as a test user while in Testing mode).
+3. Create an **Android OAuth 2.0 Client ID** with package name `com.brewlog.app` and the SHA-1 fingerprint of your signing keystore (for debug builds: `keytool -list -v -keystore app/debug.keystore -alias androiddebugkey -storepass android`).
 
 ## Updating Substance Roasted Coffees
 The app bundles the coffees currently listed on [substancecafe.com/boutique](https://www.substancecafe.com/boutique/) in `app/src/main/assets/substance_coffees.json` under the **"Substance roasted coffees"** section.
