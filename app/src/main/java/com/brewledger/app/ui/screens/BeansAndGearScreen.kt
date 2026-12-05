@@ -1,6 +1,7 @@
 package com.brewledger.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,7 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -31,6 +34,8 @@ import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -43,6 +48,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -61,6 +69,11 @@ import com.brewledger.app.data.CoffeeBeanEntity
 import com.brewledger.app.data.EquipmentProfileEntity
 import com.brewledger.app.data.RoastLevel
 import com.brewledger.app.ui.theme.DialedInGreen
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,7 +120,7 @@ fun BeansAndGearScreen(
                 Column {
                     Text("Coffee Shelf", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        text = "Rest, freeze at peak & track dialed-in recipes",
+                        text = "Track roast dates & dialed-in recipes",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -203,7 +216,7 @@ fun BeansAndGearScreen(
             Spacer(Modifier.height(6.dp))
             Text("Equipment & Water", style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Auto-attached to every shot you log",
+                text = "Auto-attached to every brew you log",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -296,8 +309,8 @@ fun BeansAndGearScreen(
                     OutlinedTextField(
                         value = accessories,
                         onValueChange = { accessories = it },
-                        label = { Text("Puck Prep & Tools (WDT, Hog, Papers)") },
-                        placeholder = { Text("e.g., WDT, Hog tool, 58.5mm tamper, bottom papers") },
+                        label = { Text("Prep & Tools (WDT, Hog, Dripper)") },
+                        placeholder = { Text("e.g., WDT, Hog tool, V60-01, CAFEC Abaca") },
                         minLines = 2,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -366,6 +379,14 @@ private fun BeanLedgerCard(
         storage
     )
 
+    val daysSinceRoastLabel = when {
+        effectiveDays == null -> "Roast date not set"
+        storage == BeanStorageState.FROZEN -> "Frozen at ${effectiveDays}d since roast"
+        effectiveDays == 0L -> "Roasted today"
+        effectiveDays == 1L -> "1 day since roast"
+        else -> "$effectiveDays days since roast"
+    }
+
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
@@ -417,13 +438,7 @@ private fun BeanLedgerCard(
                 BeanInfoPill(roast.label)
                 if (bean.process.isNotBlank()) BeanInfoPill(bean.process)
                 if (bean.variety.isNotBlank()) BeanInfoPill(bean.variety)
-                if (effectiveDays != null) {
-                    BeanInfoPill(
-                        if (storage == BeanStorageState.FROZEN) "Frozen at ${effectiveDays}d"
-                        else "${effectiveDays}d off roast"
-                    )
-                }
-                BeanInfoPill("$shotCount shots")
+                BeanInfoPill("$shotCount brews")
             }
 
             if (bean.tastingNotes.isNotBlank()) {
@@ -472,9 +487,10 @@ private fun BeanLedgerCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = roast.recommendedRestLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = daysSinceRoastLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.SemiBold
                 )
                 Button(
                     onClick = onBrewClick,
@@ -528,15 +544,8 @@ private fun BeanEditorSheet(
     var process by remember { mutableStateOf(initialBean.process) }
     var tastingNotes by remember { mutableStateOf(initialBean.tastingNotes) }
     var comments by remember { mutableStateOf(initialBean.comments) }
-    var daysOffRoastText by remember {
-        mutableStateOf(
-            BrewMath.effectiveDaysOffRoast(
-                initialBean.roastDateEpochMillis,
-                initialBean.frozenDateEpochMillis,
-                BeanStorageState.fromNameOrDefault(initialBean.storageState)
-            )?.toString() ?: "14"
-        )
-    }
+    var roastDateMillis by remember { mutableStateOf(initialBean.roastDateEpochMillis) }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -573,7 +582,7 @@ private fun BeanEditorSheet(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text("Coffee Name *") },
-                placeholder = { Text("e.g., Kirinyaga Kamwangi SL28") },
+                placeholder = { Text("e.g., Ethiopia Bedaye") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -619,7 +628,7 @@ private fun BeanEditorSheet(
                     value = variety,
                     onValueChange = { variety = it },
                     label = { Text("Variety") },
-                    placeholder = { Text("SL28 / Gesha") },
+                    placeholder = { Text("Geisha / Heirloom") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f)
@@ -647,7 +656,7 @@ private fun BeanEditorSheet(
             }
 
             Text(
-                text = "STORAGE & RESTING STATE",
+                text = "STORAGE STATE",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -670,29 +679,63 @@ private fun BeanEditorSheet(
                 }
             }
 
-            OutlinedTextField(
-                value = daysOffRoastText,
-                onValueChange = { if (it.length <= 3) daysOffRoastText = it.filter(Char::isDigit) },
-                label = {
-                    Text(
-                        if (storageState == BeanStorageState.FROZEN) {
-                            "Days Rested Before Freezing"
-                        } else {
-                            "Days Off Roast"
-                        }
-                    )
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            // Roast Date Picker Field
+            val calculatedDays = BrewMath.daysOffRoast(roastDateMillis)
+            Surface(
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { showDatePicker = true }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CalendarMonth,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Roast Date",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = roastDateMillis?.let { formatRoastDate(it) } ?: "Tap to pick roast date",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (roastDateMillis != null) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (calculatedDays != null) {
+                            Text(
+                                text = if (calculatedDays == 0L) "Roasted today"
+                                else "$calculatedDays ${if (calculatedDays == 1L) "day" else "days"} since roast",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
+                    if (roastDateMillis != null) {
+                        IconButton(onClick = { roastDateMillis = null }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear roast date")
+                        }
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = tastingNotes,
                 onValueChange = { tastingNotes = it },
                 label = { Text("Bag Tasting Notes") },
-                placeholder = { Text("e.g., Blackcurrant, hibiscus, bergamot") },
+                placeholder = { Text("e.g., Jasmine, peach, bergamot") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -721,7 +764,6 @@ private fun BeanEditorSheet(
                     onClick = {
                         val trimmedName = name.trim()
                         if (trimmedName.isNotEmpty()) {
-                            val daysAgo = daysOffRoastText.toLongOrNull()
                             val now = System.currentTimeMillis()
                             val frozenAt = if (storageState == BeanStorageState.FROZEN) {
                                 initialBean.frozenDateEpochMillis ?: now
@@ -737,7 +779,7 @@ private fun BeanEditorSheet(
                                     roastLevel = roastLevel.name,
                                     storageState = storageState.name,
                                     frozenDateEpochMillis = frozenAt,
-                                    roastDateEpochMillis = daysAgo?.let { BrewMath.epochMillisForDaysAgo(it) },
+                                    roastDateEpochMillis = roastDateMillis,
                                     variety = variety.trim(),
                                     process = process.trim(),
                                     tastingNotes = tastingNotes.trim(),
@@ -758,4 +800,47 @@ private fun BeanEditorSheet(
             Spacer(Modifier.height(18.dp))
         }
     }
+
+    if (showDatePicker) {
+        val initialUtcMillis = roastDateMillis?.let { localMillisToUtcPickerMillis(it) }
+            ?: System.currentTimeMillis()
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialUtcMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { utcMillis ->
+                            roastDateMillis = utcPickerMillisToLocalStartOfDay(utcMillis)
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+}
+
+private fun formatRoastDate(epochMillis: Long): String {
+    val date = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+    return date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))
+}
+
+private fun localMillisToUtcPickerMillis(localMillis: Long): Long {
+    val localDate = Instant.ofEpochMilli(localMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+    return localDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+}
+
+private fun utcPickerMillisToLocalStartOfDay(utcMillis: Long): Long {
+    val utcDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
+    return utcDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }

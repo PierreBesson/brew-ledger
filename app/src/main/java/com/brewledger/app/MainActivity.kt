@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.brewledger.app.data.BrewMode
 import com.brewledger.app.ui.BrewLedgerViewModel
+import com.brewledger.app.ui.components.PortafilterIcon
 import com.brewledger.app.ui.screens.BaristaGuideScreen
 import com.brewledger.app.ui.screens.BeansAndGearScreen
 import com.brewledger.app.ui.screens.BrewTrackerScreen
@@ -118,51 +119,53 @@ fun BrewLedgerApp(
         topBar = {
             CenterAlignedTopAppBar(
                 navigationIcon = {
-                    val isFilter = activeBrew.brewMode == BrewMode.FILTER
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.padding(start = 12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    if (selectedTab == BrewTab.BREW) {
+                        val isFilter = activeBrew.brewMode == BrewMode.FILTER
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.padding(start = 12.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (!isFilter) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { viewModel.setBrewMode(BrewMode.ESPRESSO) }
+                            Row(
+                                modifier = Modifier.padding(3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.LocalCafe,
-                                    contentDescription = "Espresso mode",
-                                    tint = if (!isFilter) MaterialTheme.colorScheme.onPrimary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (!isFilter) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
                                     modifier = Modifier
-                                        .padding(horizontal = 8.dp, vertical = 5.dp)
-                                        .size(16.dp)
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isFilter) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { viewModel.setBrewMode(BrewMode.FILTER) }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.FilterAlt,
-                                    contentDescription = "Filter mode",
-                                    tint = if (isFilter) MaterialTheme.colorScheme.onPrimary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { viewModel.setBrewMode(BrewMode.ESPRESSO) }
+                                ) {
+                                    Icon(
+                                        imageVector = PortafilterIcon,
+                                        contentDescription = "Espresso mode",
+                                        tint = if (!isFilter) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                                            .size(16.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isFilter) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
                                     modifier = Modifier
-                                        .padding(horizontal = 8.dp, vertical = 5.dp)
-                                        .size(16.dp)
-                                )
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { viewModel.setBrewMode(BrewMode.FILTER) }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.FilterAlt,
+                                        contentDescription = "Filter mode",
+                                        tint = if (isFilter) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                                            .size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
