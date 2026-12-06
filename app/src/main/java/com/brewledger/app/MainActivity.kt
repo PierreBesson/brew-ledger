@@ -1,9 +1,17 @@
 package com.brewledger.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import androidx.core.content.ContextCompat
+import com.brewledger.app.alerts.BrewTimerForegroundService
+import com.brewledger.app.ui.i18n.BeanLocalizer
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -118,8 +126,11 @@ enum class BrewTab(val label: String, val icon: ImageVector) {
 }
 
 class MainActivity : ComponentActivity() {
+    private val finishBrewSignal = MutableStateFlow(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingIntent(intent)
         enableEdgeToEdge()
         val app = application as BrewLedgerApplication
         setContent {
@@ -146,6 +157,7 @@ class MainActivity : ComponentActivity() {
                         updateManager = app.updateManager,
                         alertEngine = app.alertEngine,
                         nextDialInPreferences = app.nextDialInPreferences,
+                        finishBrewSignal = finishBrewSignal,
                         alertSettings = alertSettings,
                         onUpdateAlertSettings = { updated ->
                             val justEnabledSound = !alertSettings.soundEnabled && updated.soundEnabled
@@ -178,6 +190,19 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(BrewTimerForegroundService.EXTRA_FINISH_BREW, false) == true) {
+            intent.removeExtra(BrewTimerForegroundService.EXTRA_FINISH_BREW)
+            finishBrewSignal.value += 1
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -188,6 +213,7 @@ fun BrewLedgerApp(
     updateManager: AppUpdateManager,
     alertEngine: BrewAlertEngine,
     nextDialInPreferences: NextDialInPreferences,
+    finishBrewSignal: StateFlow<Int>,
     alertSettings: AlertSettings,
     onUpdateAlertSettings: (AlertSettings) -> Unit,
     customPourSchedule: List<SavedPourStep>?,
@@ -209,6 +235,10 @@ fun BrewLedgerApp(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
 
     fun checkForUpdates(silent: Boolean) {
         coroutineScope.launch {
@@ -244,6 +274,50 @@ fun BrewLedgerApp(
     val allBrews by viewModel.allBrews.collectAsStateWithLifecycle()
     val filteredBrews by viewModel.filteredBrews.collectAsStateWithLifecycle()
     val activeBrew by viewModel.activeBrew.collectAsStateWithLifecycle()
+    val finishBrewCount by finishBrewSignal.collectAsStateWithLifecycle()
+
+    // Notification tap -> Finish Brew & jump straight to Step 2 Evaluation
+    LaunchedEffect(finishBrewCount) {
+        if (finishBrewCount > 0) {
+            BrewTimerForegroundService.stop(context)
+            selectedTab = BrewTab.BREW
+            viewModel.goToEvaluation()
+        }
+    }
+
+    // Keep brew timer alerts (chimes, voice, haptics) & completion notification alive in background
+    LaunchedEffect(activeBrew.isTimerRunning) {
+        if (activeBrew.isTimerRunning) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            val beanNameRaw = activeBeans.firstOrNull { it.id == activeBrew.selectedBeanId }?.name
+                ?: activeBrew.customCoffeeName
+            val localizedBeanName = BeanLocalizer.localizeCoffeeName(beanNameRaw, currentLanguage)
+            BrewTimerForegroundService.start(
+                context = context,
+                mode = activeBrew.brewMode,
+                beanName = localizedBeanName,
+                elapsedOffsetMs = activeBrew.timerElapsedMillis,
+                yieldGrams = activeBrew.yieldGrams,
+                pourCount = activeBrew.pourCount,
+                bloomSec = activeBrew.preInfusionSeconds,
+                targetMaxSec = if (activeBrew.brewMode == BrewMode.FILTER) 180.0 else activeBrew.targetMaxSec,
+                phase = activeBrew.timerPhase
+            )
+        } else {
+            BrewTimerForegroundService.stop(context)
+        }
+    }
+
+    LaunchedEffect(activeBrew.timerPhase, activeBrew.isTimerRunning) {
+        if (activeBrew.isTimerRunning) {
+            BrewTimerForegroundService.updatePhase(context, activeBrew.timerPhase)
+        }
+    }
     val ledgerState by viewModel.ledgerState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val syncConfig by viewModel.syncConfig.collectAsStateWithLifecycle()

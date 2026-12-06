@@ -230,38 +230,11 @@ fun BrewTrackerScreen(
         }
     }
 
-    // Staged Audio / Voice / Haptic Alert Engine (de-duplicated across 100ms timer ticks)
-    val alertTracker = remember { BrewTimerAlertTracker() }
+    // Keep target bloom duration captured for the Espresso countdown badge
     var targetBloomSecForRun by remember { mutableStateOf(state.preInfusionSeconds) }
-
     LaunchedEffect(state.isTimerRunning) {
         if (state.isTimerRunning) {
-            alertTracker.reset()
             targetBloomSecForRun = state.preInfusionSeconds
-        } else {
-            alertTracker.reset()
-            alertEngine.stopSpeaking()
-        }
-    }
-
-    LaunchedEffect(state.isTimerRunning, state.timeSeconds, state.timerPhase, isFilter) {
-        if (!state.isTimerRunning) return@LaunchedEffect
-        val events = if (isFilter) {
-            alertTracker.evaluateFilterTick(
-                elapsedSeconds = state.timeSeconds,
-                schedule = resolvedPourSchedule,
-                targetDrawdownSeconds = 180.0
-            )
-        } else {
-            alertTracker.evaluateEspressoTick(
-                elapsedSeconds = state.timeSeconds,
-                phase = state.timerPhase,
-                configuredBloomSeconds = targetBloomSecForRun,
-                targetMaxSeconds = state.targetMaxSec
-            )
-        }
-        events.forEach { event ->
-            alertEngine.dispatch(event, alertSettings, strings.language)
         }
     }
 
