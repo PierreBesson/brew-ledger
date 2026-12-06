@@ -7,6 +7,9 @@ import com.brewledger.app.data.SubstanceCatalogLoader
 import com.brewledger.app.sync.GoogleAuthManager
 import com.brewledger.app.sync.GoogleSheetsApiClient
 import com.brewledger.app.sync.SecureSyncPreferences
+import com.brewledger.app.alerts.AlertPreferences
+import com.brewledger.app.alerts.BrewAlertEngine
+import com.brewledger.app.data.PourSchedulePreferences
 import com.brewledger.app.sync.SheetsSyncEngine
 import com.brewledger.app.sync.SyncScheduler
 import com.brewledger.app.sync.SyncStatus
@@ -20,6 +23,18 @@ class BrewLedgerApplication : Application() {
 
     val languagePreferences: LanguagePreferences by lazy {
         LanguagePreferences(this)
+    }
+
+    val alertPreferences: AlertPreferences by lazy {
+        AlertPreferences(this)
+    }
+
+    val alertEngine: BrewAlertEngine by lazy {
+        BrewAlertEngine(this)
+    }
+
+    val pourSchedulePreferences: PourSchedulePreferences by lazy {
+        PourSchedulePreferences(this)
     }
 
     val updateManager: AppUpdateManager by lazy {

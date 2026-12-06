@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,7 +69,9 @@ import com.brewledger.app.data.BrewEntryEntity
 import com.brewledger.app.data.BrewMath
 import com.brewledger.app.data.CoffeeBeanEntity
 import com.brewledger.app.data.EquipmentProfileEntity
+import com.brewledger.app.data.PourSchedulePreferences
 import com.brewledger.app.data.RoastLevel
+import com.brewledger.app.data.SavedPourStep
 import com.brewledger.app.ui.i18n.LocalStrings
 import com.brewledger.app.ui.theme.DialedInGreen
 import java.time.Instant
@@ -82,6 +86,10 @@ fun BeansAndGearScreen(
     beans: List<CoffeeBeanEntity>,
     brews: List<BrewEntryEntity>,
     equipment: EquipmentProfileEntity?,
+    customPourSchedule: List<SavedPourStep>?,
+    scrollToPourScheduleTrigger: Int,
+    onSavePourSchedule: (List<SavedPourStep>) -> Unit,
+    onResetPourSchedule: () -> Unit,
     onBrewWithBean: (CoffeeBeanEntity) -> Unit,
     onSaveBean: (CoffeeBeanEntity, Boolean) -> Unit,
     onDeleteBean: (CoffeeBeanEntity) -> Unit,
@@ -89,8 +97,16 @@ fun BeansAndGearScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
+    val listState = rememberLazyListState()
     var editingBean by remember { mutableStateOf<CoffeeBeanEntity?>(null) }
     var isCreatingNewBean by remember { mutableStateOf(false) }
+
+    var editableSchedule by remember(customPourSchedule) {
+        mutableStateOf(
+            (customPourSchedule ?: PourSchedulePreferences.defaultSubstanceSteps())
+                .map { Triple(it.startSeconds.toString(), it.targetGrams.toString(), it.note) }
+        )
+    }
 
     var machine by remember(equipment?.id, equipment?.machine) { mutableStateOf(equipment?.machine.orEmpty()) }
     var grinder by remember(equipment?.id, equipment?.grinder) { mutableStateOf(equipment?.grinder.orEmpty()) }
@@ -108,7 +124,17 @@ fun BeansAndGearScreen(
     val customBeans = remember(beans) { beans.filter { !it.isSubstanceCatalog } }
     val substanceBeans = remember(beans) { beans.filter { it.isSubstanceCatalog } }
 
+    LaunchedEffect(scrollToPourScheduleTrigger) {
+        if (scrollToPourScheduleTrigger > 0) {
+            val totalItems = listState.layoutInfo.totalItemsCount
+            if (totalItems > 0) {
+                listState.animateScrollToItem((totalItems - 2).coerceAtLeast(0))
+            }
+        }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -335,7 +361,172 @@ fun BeansAndGearScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("Save Equipment & Water")
+                        Text(strings.saveEquipmentCta)
+                    }
+                }
+            }
+        }
+
+        // Filter Pour Schedule Editor
+        item(key = "pour-schedule-editor") {
+            Spacer(Modifier.height(6.dp))
+            Text(strings.pourScheduleTitle, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = strings.pourScheduleSubtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    editableSchedule.forEachIndexed { idx, (secStr, gramsStr, noteStr) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "P${idx + 1}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (editableSchedule.size > 1) {
+                                    IconButton(
+                                        onClick = {
+                                            editableSchedule = editableSchedule.filterIndexed { i, _ -> i != idx }
+                                        },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = strings.deleteLabel,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = secStr,
+                                    onValueChange = { v ->
+                                        val clean = v.filter(Char::isDigit).take(4)
+                                        editableSchedule = editableSchedule.toMutableList().also {
+                                            it[idx] = Triple(clean, gramsStr, noteStr)
+                                        }
+                                    },
+                                    label = { Text(strings.stepTimeSecLabel) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(0.75f)
+                                )
+                                OutlinedTextField(
+                                    value = gramsStr,
+                                    onValueChange = { v ->
+                                        val clean = v.filter(Char::isDigit).take(4)
+                                        editableSchedule = editableSchedule.toMutableList().also {
+                                            it[idx] = Triple(secStr, clean, noteStr)
+                                        }
+                                    },
+                                    label = { Text(strings.stepTargetGramsLabel) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(0.9f)
+                                )
+                                OutlinedTextField(
+                                    value = noteStr,
+                                    onValueChange = { v ->
+                                        editableSchedule = editableSchedule.toMutableList().also {
+                                            it[idx] = Triple(secStr, gramsStr, v)
+                                        }
+                                    },
+                                    label = { Text(strings.stepNoteLabel) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1.4f)
+                                )
+                            }
+                            if (idx < editableSchedule.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val lastSec = editableSchedule.lastOrNull()?.first?.toIntOrNull() ?: 0
+                                val lastGrams = editableSchedule.lastOrNull()?.second?.toIntOrNull() ?: 0
+                                editableSchedule = editableSchedule + Triple(
+                                    (lastSec + 30).toString(),
+                                    (lastGrams + 40).toString(),
+                                    "Spiral pour"
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(strings.addPourStepCta)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                editableSchedule = PourSchedulePreferences.defaultSubstanceSteps()
+                                    .map { Triple(it.startSeconds.toString(), it.targetGrams.toString(), it.note) }
+                                onResetPourSchedule()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(strings.resetScheduleCta)
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            val parsed = editableSchedule.mapNotNull { (secStr, gramsStr, noteStr) ->
+                                val sec = secStr.toIntOrNull() ?: 0
+                                val grams = gramsStr.toIntOrNull() ?: return@mapNotNull null
+                                if (grams <= 0) return@mapNotNull null
+                                SavedPourStep(
+                                    startSeconds = sec.coerceAtLeast(0),
+                                    targetGrams = grams,
+                                    note = noteStr.trim().ifBlank { "Spiral pour" }
+                                )
+                            }
+                            if (parsed.isNotEmpty()) {
+                                onSavePourSchedule(parsed)
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(strings.saveScheduleCta)
                     }
                 }
             }

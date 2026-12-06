@@ -81,7 +81,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.brewledger.app.alerts.AlertSettings
+import com.brewledger.app.alerts.BrewAlertEngine
 import com.brewledger.app.data.BrewMode
+import com.brewledger.app.data.SavedPourStep
 import com.brewledger.app.sync.GoogleAuthManager
 import com.brewledger.app.sync.GoogleAuthResult
 import com.brewledger.app.sync.SyncStatus
@@ -122,6 +125,8 @@ class MainActivity : ComponentActivity() {
             var darkThemeOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
             val useDarkTheme = darkThemeOverride ?: systemDark
             var appLanguage by remember { mutableStateOf(app.languagePreferences.load()) }
+            var alertSettings by remember { mutableStateOf(app.alertPreferences.load()) }
+            var customPourSchedule by remember { mutableStateOf(app.pourSchedulePreferences.loadCustomSchedule()) }
 
             CompositionLocalProvider(LocalStrings provides stringsForLanguage(appLanguage)) {
                 BrewLedgerTheme(darkTheme = useDarkTheme) {
@@ -137,6 +142,23 @@ class MainActivity : ComponentActivity() {
                         viewModel = viewModel,
                         googleAuthManager = app.googleAuthManager,
                         updateManager = app.updateManager,
+                        alertEngine = app.alertEngine,
+                        alertSettings = alertSettings,
+                        onUpdateAlertSettings = { updated ->
+                            alertSettings = updated
+                            app.alertPreferences.save(updated)
+                        },
+                        customPourSchedule = customPourSchedule,
+                        onSavePourSchedule = { steps ->
+                            app.pourSchedulePreferences.saveCustomSchedule(steps)
+                            customPourSchedule = app.pourSchedulePreferences.loadCustomSchedule()
+                            customPourSchedule?.let { viewModel.updatePourCount(it.size) }
+                        },
+                        onResetPourSchedule = {
+                            app.pourSchedulePreferences.clearCustomSchedule()
+                            customPourSchedule = null
+                            viewModel.updatePourCount(5)
+                        },
                         currentLanguage = appLanguage,
                         onSelectLanguage = { selected ->
                             appLanguage = selected
@@ -157,6 +179,12 @@ fun BrewLedgerApp(
     viewModel: BrewLedgerViewModel,
     googleAuthManager: GoogleAuthManager,
     updateManager: AppUpdateManager,
+    alertEngine: BrewAlertEngine,
+    alertSettings: AlertSettings,
+    onUpdateAlertSettings: (AlertSettings) -> Unit,
+    customPourSchedule: List<SavedPourStep>?,
+    onSavePourSchedule: (List<SavedPourStep>) -> Unit,
+    onResetPourSchedule: () -> Unit,
     currentLanguage: AppLanguage,
     onSelectLanguage: (AppLanguage) -> Unit,
     isDarkTheme: Boolean,
@@ -164,6 +192,7 @@ fun BrewLedgerApp(
 ) {
     val strings = LocalStrings.current
     var selectedTab by rememberSaveable { mutableStateOf(BrewTab.BREW) }
+    var scrollToPourScheduleTrigger by remember { mutableStateOf(0) }
     var showSyncSheet by rememberSaveable { mutableStateOf(false) }
     var updateState by remember { mutableStateOf<AppUpdateUiState>(AppUpdateUiState.Idle) }
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -562,6 +591,14 @@ fun BrewLedgerApp(
                     state = activeBrew,
                     beans = activeBeans,
                     shotProfiles = shotProfiles,
+                    alertEngine = alertEngine,
+                    alertSettings = alertSettings,
+                    onUpdateAlertSettings = onUpdateAlertSettings,
+                    customPourSchedule = customPourSchedule,
+                    onNavigateToPourSchedule = {
+                        scrollToPourScheduleTrigger += 1
+                        selectedTab = BrewTab.BEANS
+                    },
                     onSelectBean = { bean -> viewModel.selectBeanForBrewing(bean) },
                     onNavigateToBeans = { selectedTab = BrewTab.BEANS },
                     onSelectShotProfile = viewModel::selectShotProfile,
@@ -634,6 +671,20 @@ fun BrewLedgerApp(
                 beans = allBeans,
                 brews = allBrews,
                 equipment = equipment,
+                customPourSchedule = customPourSchedule,
+                scrollToPourScheduleTrigger = scrollToPourScheduleTrigger,
+                onSavePourSchedule = { steps ->
+                    onSavePourSchedule(steps)
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(strings.scheduleSavedMsg)
+                    }
+                },
+                onResetPourSchedule = {
+                    onResetPourSchedule()
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(strings.scheduleSavedMsg)
+                    }
+                },
                 onBrewWithBean = { bean ->
                     viewModel.selectBeanForBrewing(bean, autoLoadRecipe = true)
                     selectedTab = BrewTab.BREW

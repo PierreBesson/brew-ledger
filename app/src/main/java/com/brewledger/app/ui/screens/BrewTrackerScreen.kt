@@ -79,7 +79,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import android.view.WindowManager
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.VoiceOverOff
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +106,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.brewledger.app.alerts.AlertSettings
+import com.brewledger.app.alerts.BrewAlertEngine
+import com.brewledger.app.alerts.BrewTimerAlertTracker
 import com.brewledger.app.data.BeanStorageState
 import com.brewledger.app.data.BrewAdvisor
 import com.brewledger.app.data.BrewMath
@@ -108,7 +119,10 @@ import com.brewledger.app.data.ExtractionLevel
 import com.brewledger.app.data.FilterDripper
 import com.brewledger.app.data.FilterPaper
 import com.brewledger.app.data.MilkType
+import com.brewledger.app.data.PourSchedulePreferences
+import com.brewledger.app.data.PourStep
 import com.brewledger.app.data.PressureProfile
+import com.brewledger.app.data.SavedPourStep
 import com.brewledger.app.data.ShotProfileEntity
 import com.brewledger.app.data.ShotStyle
 import com.brewledger.app.data.SuggestedTweak
@@ -136,6 +150,11 @@ fun BrewTrackerScreen(
     state: ActiveBrewState,
     beans: List<CoffeeBeanEntity>,
     shotProfiles: List<ShotProfileEntity>,
+    alertEngine: BrewAlertEngine,
+    alertSettings: AlertSettings,
+    onUpdateAlertSettings: (AlertSettings) -> Unit,
+    customPourSchedule: List<SavedPourStep>?,
+    onNavigateToPourSchedule: () -> Unit,
     onSelectBean: (CoffeeBeanEntity) -> Unit,
     onNavigateToBeans: () -> Unit,
     onSelectShotProfile: (ShotProfileEntity) -> Unit,
@@ -183,6 +202,58 @@ fun BrewTrackerScreen(
     var sensoryExpanded by remember { mutableStateOf(false) }
     var technicalExpanded by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<ShotProfileEntity?>(null) }
+
+    val resolvedPourSchedule = remember(state.yieldGrams, state.pourCount, customPourSchedule) {
+        PourSchedulePreferences.resolveSchedule(state.yieldGrams, state.pourCount, customPourSchedule)
+    }
+
+    // Screen Wake Lock: keep screen awake while timer is actively running, release on stop/reset/dispose
+    DisposableEffect(state.isTimerRunning) {
+        val window = (context as? Activity)?.window
+        if (state.isTimerRunning) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    // Staged Audio / Voice / Haptic Alert Engine (de-duplicated across 100ms timer ticks)
+    val alertTracker = remember { BrewTimerAlertTracker() }
+    var targetBloomSecForRun by remember { mutableStateOf(state.preInfusionSeconds) }
+
+    LaunchedEffect(state.isTimerRunning) {
+        if (state.isTimerRunning) {
+            alertTracker.reset()
+            targetBloomSecForRun = state.preInfusionSeconds
+        } else {
+            alertTracker.reset()
+            alertEngine.stopSpeaking()
+        }
+    }
+
+    LaunchedEffect(state.isTimerRunning, state.timeSeconds, state.timerPhase, isFilter) {
+        if (!state.isTimerRunning) return@LaunchedEffect
+        val events = if (isFilter) {
+            alertTracker.evaluateFilterTick(
+                elapsedSeconds = state.timeSeconds,
+                schedule = resolvedPourSchedule,
+                targetDrawdownSeconds = 180.0
+            )
+        } else {
+            alertTracker.evaluateEspressoTick(
+                elapsedSeconds = state.timeSeconds,
+                phase = state.timerPhase,
+                configuredBloomSeconds = targetBloomSecForRun,
+                targetMaxSeconds = state.targetMaxSec
+            )
+        }
+        events.forEach { event ->
+            alertEngine.dispatch(event, alertSettings, strings.language)
+        }
+    }
 
     val speechLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -440,9 +511,13 @@ fun BrewTrackerScreen(
         }
 
         if (isFilter) {
-            // === FILTER MODE (Joachim Morceau's Substance Café 5-Pour V60 Method) ===
+            // === FILTER MODE (Pour-Over Timer & Schedule) ===
             FilterPourTimerHeroCard(
                 state = state,
+                schedule = resolvedPourSchedule,
+                alertSettings = alertSettings,
+                onUpdateAlertSettings = onUpdateAlertSettings,
+                onEditPourSchedule = onNavigateToPourSchedule,
                 onPrimaryAction = onPrimaryTimerAction,
                 onResetTimer = onResetTimer,
                 onUpdateTime = onUpdateTime
@@ -511,6 +586,9 @@ fun BrewTrackerScreen(
 
             ShotTimerHeroCard(
                 state = state,
+                targetBloomSec = if (state.isTimerRunning) targetBloomSecForRun else state.preInfusionSeconds,
+                alertSettings = alertSettings,
+                onUpdateAlertSettings = onUpdateAlertSettings,
                 onPrimaryAction = onPrimaryTimerAction,
                 onStopTimer = onStopTimer,
                 onResetTimer = onResetTimer,
@@ -1353,15 +1431,127 @@ private fun LedgerMarkRow(
 }
 
 @Composable
+private fun TimerAlertControlsRow(
+    isTimerRunning: Boolean,
+    alertSettings: AlertSettings,
+    onUpdateAlertSettings: (AlertSettings) -> Unit
+) {
+    val strings = LocalStrings.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AlertTogglePill(
+                enabled = alertSettings.soundEnabled,
+                icon = if (alertSettings.soundEnabled) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsOff,
+                label = strings.alertSoundLabel,
+                onClick = { onUpdateAlertSettings(alertSettings.copy(soundEnabled = !alertSettings.soundEnabled)) }
+            )
+            AlertTogglePill(
+                enabled = alertSettings.voiceEnabled,
+                icon = if (alertSettings.voiceEnabled) Icons.Filled.RecordVoiceOver else Icons.Filled.VoiceOverOff,
+                label = strings.alertVoiceLabel,
+                onClick = { onUpdateAlertSettings(alertSettings.copy(voiceEnabled = !alertSettings.voiceEnabled)) }
+            )
+            AlertTogglePill(
+                enabled = alertSettings.hapticEnabled,
+                icon = Icons.Filled.Vibration,
+                label = strings.alertHapticLabel,
+                onClick = { onUpdateAlertSettings(alertSettings.copy(hapticEnabled = !alertSettings.hapticEnabled)) }
+            )
+        }
+
+        if (isTimerRunning) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.WbSunny,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = strings.screenAwakeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlertTogglePill(
+    enabled: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (enabled) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 10.sp,
+                fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun FilterPourTimerHeroCard(
     state: ActiveBrewState,
+    schedule: List<PourStep>,
+    alertSettings: AlertSettings,
+    onUpdateAlertSettings: (AlertSettings) -> Unit,
+    onEditPourSchedule: () -> Unit,
     onPrimaryAction: () -> Unit,
     onResetTimer: () -> Unit,
     onUpdateTime: (Double) -> Unit
 ) {
-    val schedule = remember(state.yieldGrams, state.pourCount) {
-        BrewMath.buildJoachimPourSchedule(state.yieldGrams, state.pourCount)
-    }
+    val strings = LocalStrings.current
     val elapsedSec = state.timeSeconds
     val inTargetWindow = elapsedSec in 175.0..200.0
     val ringTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -1392,6 +1582,12 @@ private fun FilterPourTimerHeroCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            TimerAlertControlsRow(
+                isTimerRunning = state.isTimerRunning,
+                alertSettings = alertSettings,
+                onUpdateAlertSettings = onUpdateAlertSettings
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1447,7 +1643,7 @@ private fun FilterPourTimerHeroCard(
                     ) {
                         Column {
                             Text(
-                                text = "RATIO",
+                                text = strings.ratioLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1459,12 +1655,12 @@ private fun FilterPourTimerHeroCard(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "POURS",
+                                text = strings.poursLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "${state.pourCount} pours",
+                                text = "${schedule.size}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.secondary
                             )
@@ -1495,7 +1691,7 @@ private fun FilterPourTimerHeroCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text(if (state.isTimerRunning) "Stop" else "Start Pour")
+                            Text(if (state.isTimerRunning) strings.finishBrew else strings.startTimer)
                         }
 
                         FilledTonalIconButton(
@@ -1504,28 +1700,42 @@ private fun FilterPourTimerHeroCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Refresh,
-                                contentDescription = "Reset timer",
+                                contentDescription = strings.resetLabel,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
 
-                    Text(
-                        text = if (nextStep != null) {
-                            val inSec = (nextStep.startSeconds - elapsedSec).toInt().coerceAtLeast(0)
-                            "Next: Pour ${nextStep.number} (${nextStep.targetGrams}g) in ${inSec}s"
-                        } else if (state.isTimerRunning) {
-                            "Drawdown — remove dripper 10s after bed clears"
-                        } else {
-                            "Rinse paper 100g • Fast 3–4s spirals to bed edges"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (nextStep != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (nextStep != null) {
+                        val inSec = kotlin.math.ceil(nextStep.startSeconds - elapsedSec).toInt().coerceAtLeast(0)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = "${strings.nextStagePrefix} ${BrewMath.formatMinSec(nextStep.startSeconds.toDouble())} · ${strings.countdownInPrefix} ${inSec}s (${nextStep.targetGrams}g)",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = if (state.isTimerRunning) {
+                                "Drawdown — remove dripper 10s after bed clears"
+                            } else {
+                                "Rinse paper 100g • Fast 3–4s spirals to bed edges"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
-            // Live Joachim 5-Pour Schedule
+            // Live Pour Schedule Card with Edit shortcut to Equipment section
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1537,53 +1747,91 @@ private fun FilterPourTimerHeroCard(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "POUR SCHEDULE (${BrewMath.formatGrams(state.doseGrams)} → ${BrewMath.formatGrams(state.yieldGrams)})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${strings.pourScheduleTitle.uppercase(Locale.ROOT)} (${BrewMath.formatGrams(state.doseGrams)} → ${BrewMath.formatGrams(state.yieldGrams)})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onEditPourSchedule)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = strings.editScheduleCta,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = strings.editScheduleCta,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
                     schedule.forEachIndexed { idx, step ->
                         val isCurrent = idx == activeStepIndex
                         val isDone = activeStepIndex > idx
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (isCurrent) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
-                                    else Color.Transparent
-                                )
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
+                            else Color.Transparent,
+                            border = if (isCurrent) BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary) else null,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = "P${step.number} • ${BrewMath.formatMinSec(step.startSeconds.toDouble())}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                                color = when {
-                                    isCurrent -> MaterialTheme.colorScheme.onSecondaryContainer
-                                    isDone -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                }
-                            )
-                            Text(
-                                text = step.note,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 8.dp)
-                            )
-                            Text(
-                                text = "${step.targetGrams}g (+${step.deltaGrams}g)",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.Bold,
-                                color = if (isCurrent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
-                            )
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "P${step.number} • ${BrewMath.formatMinSec(step.startSeconds.toDouble())}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = when {
+                                        isCurrent -> MaterialTheme.colorScheme.onSecondaryContainer
+                                        isDone -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                                Text(
+                                    text = step.note,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 8.dp)
+                                )
+                                Text(
+                                    text = "${step.targetGrams}g (+${step.deltaGrams}g)",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
@@ -1659,12 +1907,16 @@ private fun SensoryRatingRow(
 @Composable
 private fun ShotTimerHeroCard(
     state: ActiveBrewState,
+    targetBloomSec: Double,
+    alertSettings: AlertSettings,
+    onUpdateAlertSettings: (AlertSettings) -> Unit,
     onPrimaryAction: () -> Unit,
     onStopTimer: () -> Unit,
     onResetTimer: () -> Unit,
     onUpdatePreInfusion: (Double) -> Unit,
     onUpdateTime: (Double) -> Unit
 ) {
+    val strings = LocalStrings.current
     val ringTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val inTargetWindow = state.timeSeconds in state.targetMinSec..state.targetMaxSec
     val ringProgressColor = when {
@@ -1688,6 +1940,12 @@ private fun ShotTimerHeroCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            TimerAlertControlsRow(
+                isTimerRunning = state.isTimerRunning,
+                alertSettings = alertSettings,
+                onUpdateAlertSettings = onUpdateAlertSettings
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1724,12 +1982,13 @@ private fun ShotTimerHeroCard(
                         )
                         Text(
                             text = when (state.timerPhase) {
-                                TimerPhase.IDLE -> "BLOOM ${BrewMath.formatSeconds(state.preInfusionSeconds)}"
+                                TimerPhase.IDLE -> "${strings.bloomLabel} ${BrewMath.formatSeconds(state.preInfusionSeconds)}"
                                 TimerPhase.PRE_INFUSION -> "BLOOMING"
                                 TimerPhase.EXTRACTING -> "EXTRACTING"
                                 TimerPhase.DONE -> "PI ${BrewMath.formatSeconds(state.preInfusionSeconds)}"
                             },
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (state.isTimerRunning) FontWeight.Bold else FontWeight.Medium,
                             color = if (state.isTimerRunning) ringProgressColor else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1747,7 +2006,7 @@ private fun ShotTimerHeroCard(
                     ) {
                         Column {
                             Text(
-                                text = "RATIO",
+                                text = strings.ratioLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1759,7 +2018,7 @@ private fun ShotTimerHeroCard(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "FLOW",
+                                text = strings.statFlow,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1802,8 +2061,8 @@ private fun ShotTimerHeroCard(
                             Text(
                                 text = when (state.timerPhase) {
                                     TimerPhase.PRE_INFUSION -> "1st Drop"
-                                    TimerPhase.EXTRACTING -> "Stop"
-                                    else -> "Bloom"
+                                    TimerPhase.EXTRACTING -> strings.finishShot
+                                    else -> strings.startBloom
                                 },
                                 maxLines = 1
                             )
@@ -1816,7 +2075,7 @@ private fun ShotTimerHeroCard(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Stop,
-                                    contentDescription = "Stop timer",
+                                    contentDescription = strings.finishShot,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1827,14 +2086,29 @@ private fun ShotTimerHeroCard(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "Reset timer",
+                                    contentDescription = strings.resetLabel,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
 
-                    if (state.selectedProfileDescription.isNotBlank()) {
+                    if (state.timerPhase == TimerPhase.PRE_INFUSION && targetBloomSec > state.timeSeconds) {
+                        val rem = kotlin.math.ceil(targetBloomSec - state.timeSeconds).toInt().coerceAtLeast(0)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = "${strings.bloomEndsInPrefix} ${rem}s",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    } else if (state.selectedProfileDescription.isNotBlank()) {
                         Text(
                             text = state.selectedProfileDescription,
                             style = MaterialTheme.typography.bodySmall,

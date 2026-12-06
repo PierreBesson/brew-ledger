@@ -234,7 +234,25 @@ data class AppStrings(
     val extractionSlightlyUnderShort: String,
     val extractionBalancedShort: String,
     val extractionSlightlyOverShort: String,
-    val extractionOverShort: String
+    val extractionOverShort: String,
+    // Wake Lock, Alerts & Custom Pour Schedule
+    val screenAwakeLabel: String,
+    val alertSoundLabel: String,
+    val alertVoiceLabel: String,
+    val alertHapticLabel: String,
+    val pourScheduleTitle: String,
+    val pourScheduleSubtitle: String,
+    val editScheduleCta: String,
+    val stepTimeSecLabel: String,
+    val stepTargetGramsLabel: String,
+    val stepNoteLabel: String,
+    val addPourStepCta: String,
+    val saveScheduleCta: String,
+    val resetScheduleCta: String,
+    val scheduleSavedMsg: String,
+    val nextStagePrefix: String,
+    val countdownInPrefix: String,
+    val bloomEndsInPrefix: String
 )
 
 fun AppStrings.brewModeLabel(mode: BrewMode): String = when (mode) {
@@ -556,7 +574,24 @@ val EnglishStrings = AppStrings(
     extractionSlightlyUnderShort = "Sl. Under",
     extractionBalancedShort = "Balanced",
     extractionSlightlyOverShort = "Sl. Over",
-    extractionOverShort = "Over"
+    extractionOverShort = "Over",
+    screenAwakeLabel = "Screen Awake",
+    alertSoundLabel = "Chime",
+    alertVoiceLabel = "Voice",
+    alertHapticLabel = "Vibrate",
+    pourScheduleTitle = "Filter Pour Schedule",
+    pourScheduleSubtitle = "Customize pour timings & weights (scales automatically with total water)",
+    editScheduleCta = "Edit",
+    stepTimeSecLabel = "Sec",
+    stepTargetGramsLabel = "Target (g)",
+    stepNoteLabel = "Note",
+    addPourStepCta = "Add Pour",
+    saveScheduleCta = "Save Schedule",
+    resetScheduleCta = "Reset Default",
+    scheduleSavedMsg = "Pour schedule saved",
+    nextStagePrefix = "Next",
+    countdownInPrefix = "in",
+    bloomEndsInPrefix = "Bloom ends in"
 )
 
 val FrenchStrings = AppStrings(
@@ -783,7 +818,24 @@ val FrenchStrings = AppStrings(
     extractionSlightlyUnderShort = "Lég. sous",
     extractionBalancedShort = "Équilibré",
     extractionSlightlyOverShort = "Lég. sur",
-    extractionOverShort = "Sur-ext."
+    extractionOverShort = "Sur-ext.",
+    screenAwakeLabel = "Écran actif",
+    alertSoundLabel = "Son",
+    alertVoiceLabel = "Voix",
+    alertHapticLabel = "Vibreur",
+    pourScheduleTitle = "Programme de versages",
+    pourScheduleSubtitle = "Personnalisez les temps et poids (s'adapte au volume d'eau total)",
+    editScheduleCta = "Modifier",
+    stepTimeSecLabel = "Sec",
+    stepTargetGramsLabel = "Cible (g)",
+    stepNoteLabel = "Note",
+    addPourStepCta = "Ajouter",
+    saveScheduleCta = "Enregistrer",
+    resetScheduleCta = "Réinitialiser",
+    scheduleSavedMsg = "Programme enregistré",
+    nextStagePrefix = "Suivant",
+    countdownInPrefix = "dans",
+    bloomEndsInPrefix = "Fin du bloom dans"
 )
 
 val ChineseStrings = AppStrings(
@@ -1010,7 +1062,24 @@ val ChineseStrings = AppStrings(
     extractionSlightlyUnderShort = "略不足",
     extractionBalancedShort = "平衡",
     extractionSlightlyOverShort = "略过度",
-    extractionOverShort = "过度"
+    extractionOverShort = "过度",
+    screenAwakeLabel = "屏幕常亮中",
+    alertSoundLabel = "提示音",
+    alertVoiceLabel = "语音",
+    alertHapticLabel = "震动",
+    pourScheduleTitle = "手冲分段注水计划",
+    pourScheduleSubtitle = "自定义每段注水时间与目标水量（按总水量自动等比缩放）",
+    editScheduleCta = "编辑",
+    stepTimeSecLabel = "秒",
+    stepTargetGramsLabel = "目标(g)",
+    stepNoteLabel = "备注",
+    addPourStepCta = "添加分段",
+    saveScheduleCta = "保存计划",
+    resetScheduleCta = "恢复默认",
+    scheduleSavedMsg = "注水计划已保存",
+    nextStagePrefix = "下一段",
+    countdownInPrefix = "还有",
+    bloomEndsInPrefix = "预浸泡剩余"
 )
 
 fun stringsForLanguage(language: AppLanguage): AppStrings = when (language) {
