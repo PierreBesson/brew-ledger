@@ -14,12 +14,18 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CloudDone
@@ -32,13 +38,17 @@ import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalCafe
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -47,8 +57,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,6 +87,10 @@ import com.brewledger.app.sync.GoogleAuthResult
 import com.brewledger.app.sync.SyncStatus
 import com.brewledger.app.ui.BrewLedgerViewModel
 import com.brewledger.app.ui.components.PortafilterIcon
+import com.brewledger.app.ui.i18n.AppLanguage
+import com.brewledger.app.ui.i18n.LocalStrings
+import com.brewledger.app.ui.i18n.brewModeLabel
+import com.brewledger.app.ui.i18n.stringsForLanguage
 import com.brewledger.app.ui.screens.BaristaGuideScreen
 import com.brewledger.app.ui.screens.BeansAndGearScreen
 import com.brewledger.app.ui.screens.BrewTrackerScreen
@@ -84,6 +100,9 @@ import com.brewledger.app.ui.theme.BrewLedgerTheme
 import com.brewledger.app.ui.theme.DialedInGreen
 import com.brewledger.app.ui.theme.ExtractionOverColor
 import com.brewledger.app.ui.theme.ExtractionUnderColor
+import com.brewledger.app.update.AppUpdateManager
+import com.brewledger.app.update.AppUpdateUiState
+import com.brewledger.app.update.UpdateCheckResult
 import kotlinx.coroutines.launch
 
 enum class BrewTab(val label: String, val icon: ImageVector) {
@@ -102,22 +121,31 @@ class MainActivity : ComponentActivity() {
             val systemDark = isSystemInDarkTheme()
             var darkThemeOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
             val useDarkTheme = darkThemeOverride ?: systemDark
+            var appLanguage by remember { mutableStateOf(app.languagePreferences.load()) }
 
-            BrewLedgerTheme(darkTheme = useDarkTheme) {
-                val viewModel: BrewLedgerViewModel = viewModel(
-                    factory = BrewLedgerViewModel.Factory(
-                        repository = app.repository,
-                        syncConfigStore = app.syncPreferences,
-                        syncEngine = app.sheetsSyncEngine,
-                        syncScheduler = app.syncScheduler
+            CompositionLocalProvider(LocalStrings provides stringsForLanguage(appLanguage)) {
+                BrewLedgerTheme(darkTheme = useDarkTheme) {
+                    val viewModel: BrewLedgerViewModel = viewModel(
+                        factory = BrewLedgerViewModel.Factory(
+                            repository = app.repository,
+                            syncConfigStore = app.syncPreferences,
+                            syncEngine = app.sheetsSyncEngine,
+                            syncScheduler = app.syncScheduler
+                        )
                     )
-                )
-                BrewLedgerApp(
-                    viewModel = viewModel,
-                    googleAuthManager = app.googleAuthManager,
-                    isDarkTheme = useDarkTheme,
-                    onToggleTheme = { darkThemeOverride = !useDarkTheme }
-                )
+                    BrewLedgerApp(
+                        viewModel = viewModel,
+                        googleAuthManager = app.googleAuthManager,
+                        updateManager = app.updateManager,
+                        currentLanguage = appLanguage,
+                        onSelectLanguage = { selected ->
+                            appLanguage = selected
+                            app.languagePreferences.save(selected)
+                        },
+                        isDarkTheme = useDarkTheme,
+                        onToggleTheme = { darkThemeOverride = !useDarkTheme }
+                    )
+                }
             }
         }
     }
@@ -128,15 +156,49 @@ class MainActivity : ComponentActivity() {
 fun BrewLedgerApp(
     viewModel: BrewLedgerViewModel,
     googleAuthManager: GoogleAuthManager,
+    updateManager: AppUpdateManager,
+    currentLanguage: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit
 ) {
+    val strings = LocalStrings.current
     var selectedTab by rememberSaveable { mutableStateOf(BrewTab.BREW) }
     var showSyncSheet by rememberSaveable { mutableStateOf(false) }
+    var updateState by remember { mutableStateOf<AppUpdateUiState>(AppUpdateUiState.Idle) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun checkForUpdates(silent: Boolean) {
+        coroutineScope.launch {
+            if (!silent) {
+                updateState = AppUpdateUiState.Checking
+            }
+            when (val result = updateManager.checkForUpdate(BuildConfig.VERSION_NAME)) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    updateState = AppUpdateUiState.Available(result.info)
+                    showUpdateDialog = true
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    if (!silent) {
+                        updateState = AppUpdateUiState.UpToDate
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    if (!silent) {
+                        updateState = AppUpdateUiState.Error(result.message)
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        checkForUpdates(silent = true)
+    }
 
     val activeBeans by viewModel.activeBeans.collectAsStateWithLifecycle()
     val allBeans by viewModel.allBeans.collectAsStateWithLifecycle()
@@ -215,6 +277,127 @@ fun BrewLedgerApp(
         )
     }
 
+    if (showUpdateDialog) {
+        val currentUpdate = updateState
+        val releaseInfo = when (currentUpdate) {
+            is AppUpdateUiState.Available -> currentUpdate.info
+            is AppUpdateUiState.Downloading -> currentUpdate.info
+            is AppUpdateUiState.ReadyToInstall -> currentUpdate.info
+            else -> null
+        }
+        if (releaseInfo != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (currentUpdate !is AppUpdateUiState.Downloading) {
+                        showUpdateDialog = false
+                    }
+                },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                title = {
+                    Text("${strings.updateAvailableTitle} (${releaseInfo.tagName})")
+                },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (releaseInfo.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = releaseInfo.releaseNotes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (currentUpdate is AppUpdateUiState.Downloading) {
+                            Text(
+                                text = strings.downloadingUpdateLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            val prog = currentUpdate.progress
+                            if (prog != null) {
+                                LinearProgressIndicator(
+                                    progress = { prog },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    when (currentUpdate) {
+                        is AppUpdateUiState.Available -> {
+                            Button(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        updateState = AppUpdateUiState.Downloading(releaseInfo, 0f)
+                                        try {
+                                            val file = updateManager.downloadApk(
+                                                context = context,
+                                                info = releaseInfo,
+                                                onProgress = { progress ->
+                                                    updateState = AppUpdateUiState.Downloading(releaseInfo, progress)
+                                                }
+                                            )
+                                            updateState = AppUpdateUiState.ReadyToInstall(releaseInfo, file)
+                                            val launched = updateManager.launchApkInstaller(context, file)
+                                            if (!launched) {
+                                                snackbarHostState.showSnackbar(strings.allowUnknownSourcesHint)
+                                            }
+                                        } catch (e: Exception) {
+                                            updateState = AppUpdateUiState.Error(e.message ?: "Download error")
+                                            showUpdateDialog = false
+                                            snackbarHostState.showSnackbar(e.message ?: "Update download failed")
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text(strings.downloadAndInstallCta)
+                            }
+                        }
+                        is AppUpdateUiState.Downloading -> {
+                            Button(onClick = {}, enabled = false) {
+                                Text(strings.downloadingUpdateLabel)
+                            }
+                        }
+                        is AppUpdateUiState.ReadyToInstall -> {
+                            Button(
+                                onClick = {
+                                    val launched = updateManager.launchApkInstaller(context, currentUpdate.apkFile)
+                                    if (!launched) {
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar(strings.allowUnknownSourcesHint)
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text(strings.installNowCta)
+                            }
+                        }
+                        else -> {}
+                    }
+                },
+                dismissButton = {
+                    if (currentUpdate !is AppUpdateUiState.Downloading) {
+                        TextButton(onClick = { showUpdateDialog = false }) {
+                            Text(strings.laterLabel)
+                        }
+                    }
+                }
+            )
+        }
+    }
+
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -241,7 +424,7 @@ fun BrewLedgerApp(
                                 ) {
                                     Icon(
                                         imageVector = PortafilterIcon,
-                                        contentDescription = "Espresso mode",
+                                        contentDescription = strings.modeEspresso,
                                         tint = if (!isFilter) MaterialTheme.colorScheme.onPrimary
                                         else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier
@@ -258,7 +441,7 @@ fun BrewLedgerApp(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.FilterAlt,
-                                        contentDescription = "Filter mode",
+                                        contentDescription = strings.modeFilter,
                                         tint = if (isFilter) MaterialTheme.colorScheme.onPrimary
                                         else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier
@@ -271,21 +454,21 @@ fun BrewLedgerApp(
                     }
                 },
                 title = {
-                    androidx.compose.foundation.layout.Column(
+                    Column(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = when (selectedTab) {
                                 BrewTab.BREW -> "BrewLog"
-                                BrewTab.LEDGER -> "Past Brews"
-                                BrewTab.BEANS -> "Beans & Gear"
-                                BrewTab.GUIDE -> "Dial-In Guide"
+                                BrewTab.LEDGER -> strings.titlePastBrews
+                                BrewTab.BEANS -> strings.titleBeansAndGear
+                                BrewTab.GUIDE -> strings.titleDialInGuide
                             },
                             style = MaterialTheme.typography.titleLarge
                         )
                         if (selectedTab == BrewTab.BREW) {
                             Text(
-                                text = activeBrew.brewMode.label,
+                                text = strings.brewModeLabel(activeBrew.brewMode),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.secondary,
                                 fontWeight = FontWeight.SemiBold
@@ -356,11 +539,17 @@ fun BrewLedgerApp(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
                 BrewTab.entries.forEach { tab ->
+                    val tabLabel = when (tab) {
+                        BrewTab.BREW -> strings.tabBrew
+                        BrewTab.LEDGER -> strings.tabLog
+                        BrewTab.BEANS -> strings.tabBeans
+                        BrewTab.GUIDE -> strings.tabGuide
+                    }
                     NavigationBarItem(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) }
+                        icon = { Icon(tab.icon, contentDescription = tabLabel) },
+                        label = { Text(tabLabel) }
                     )
                 }
             }
@@ -379,46 +568,46 @@ fun BrewLedgerApp(
                     onSaveShotProfile = viewModel::saveShotProfile,
                     onDeleteShotProfile = viewModel::deleteShotProfile,
                     onSelectPressureProfile = viewModel::selectPressureProfile,
-                onSelectDrinkType = viewModel::selectDrinkType,
-                onSelectMilkType = viewModel::selectMilkType,
-                onSelectFilterDripper = viewModel::selectFilterDripper,
-                onSelectFilterPaper = viewModel::selectFilterPaper,
-                onUpdatePourCount = viewModel::updatePourCount,
-                onUpdateGrindSize = viewModel::updateGrindSize,
-                onStepGrindSize = viewModel::stepGrindSize,
-                onUpdateDose = viewModel::updateDose,
-                onUpdateYield = viewModel::updateYield,
-                onApplyRatio = viewModel::applyTargetRatio,
-                onUpdatePreInfusion = viewModel::updatePreInfusionSeconds,
-                onUpdateTime = viewModel::updateTimeSeconds,
-                onUpdateTemp = viewModel::updateTemperature,
-                onToggleFrozenDose = viewModel::toggleFrozenDose,
-                onTogglePuckPrepTag = viewModel::togglePuckPrepTag,
-                onSelectExtraction = viewModel::setExtractionLevel,
-                onApplySuggestedTweak = viewModel::applySuggestedTweak,
-                onSetSensoryScore = viewModel::setSensoryScore,
-                onToggleFavorite = viewModel::toggleActiveFavorite,
-                onToggleDialedIn = viewModel::toggleActiveDialedIn,
-                onUpdateDryAroma = viewModel::updateDryAromaNotes,
-                onUpdateNotes = viewModel::updateTastingNotes,
-                onUpdateCooledNotes = viewModel::updateCooledNotes,
-                onUpdateTds = viewModel::updateTdsInput,
-                onPrimaryTimerAction = viewModel::primaryTimerAction,
-                onStopTimer = viewModel::stopShotTimer,
-                onResetTimer = viewModel::resetShotTimer,
-                onDismissStirReminder = viewModel::dismissStirReminder,
-                onGoToEvaluation = viewModel::goToEvaluation,
-                onGoToExtraction = viewModel::goToExtraction,
-                onLogShot = {
-                    viewModel.logCurrentShot {
-                        selectedTab = BrewTab.LEDGER
-                    }
-                },
-                modifier = Modifier
-                    .padding(innerPadding)
-                    .consumeWindowInsets(innerPadding)
-                    .imePadding()
-            )
+                    onSelectDrinkType = viewModel::selectDrinkType,
+                    onSelectMilkType = viewModel::selectMilkType,
+                    onSelectFilterDripper = viewModel::selectFilterDripper,
+                    onSelectFilterPaper = viewModel::selectFilterPaper,
+                    onUpdatePourCount = viewModel::updatePourCount,
+                    onUpdateGrindSize = viewModel::updateGrindSize,
+                    onStepGrindSize = viewModel::stepGrindSize,
+                    onUpdateDose = viewModel::updateDose,
+                    onUpdateYield = viewModel::updateYield,
+                    onApplyRatio = viewModel::applyTargetRatio,
+                    onUpdatePreInfusion = viewModel::updatePreInfusionSeconds,
+                    onUpdateTime = viewModel::updateTimeSeconds,
+                    onUpdateTemp = viewModel::updateTemperature,
+                    onToggleFrozenDose = viewModel::toggleFrozenDose,
+                    onTogglePuckPrepTag = viewModel::togglePuckPrepTag,
+                    onSelectExtraction = viewModel::setExtractionLevel,
+                    onApplySuggestedTweak = viewModel::applySuggestedTweak,
+                    onSetSensoryScore = viewModel::setSensoryScore,
+                    onToggleFavorite = viewModel::toggleActiveFavorite,
+                    onToggleDialedIn = viewModel::toggleActiveDialedIn,
+                    onUpdateDryAroma = viewModel::updateDryAromaNotes,
+                    onUpdateNotes = viewModel::updateTastingNotes,
+                    onUpdateCooledNotes = viewModel::updateCooledNotes,
+                    onUpdateTds = viewModel::updateTdsInput,
+                    onPrimaryTimerAction = viewModel::primaryTimerAction,
+                    onStopTimer = viewModel::stopShotTimer,
+                    onResetTimer = viewModel::resetShotTimer,
+                    onDismissStirReminder = viewModel::dismissStirReminder,
+                    onGoToEvaluation = viewModel::goToEvaluation,
+                    onGoToExtraction = viewModel::goToExtraction,
+                    onLogShot = {
+                        viewModel.logCurrentShot {
+                            selectedTab = BrewTab.LEDGER
+                        }
+                    },
+                    modifier = Modifier
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
+                )
             }
 
             BrewTab.LEDGER -> LedgerHistoryScreen(
@@ -456,6 +645,12 @@ fun BrewLedgerApp(
             )
 
             BrewTab.GUIDE -> BaristaGuideScreen(
+                currentLanguage = currentLanguage,
+                onSelectLanguage = onSelectLanguage,
+                currentVersionName = BuildConfig.VERSION_NAME,
+                updateState = updateState,
+                onCheckForUpdates = { checkForUpdates(silent = false) },
+                onOpenUpdateDialog = { showUpdateDialog = true },
                 modifier = Modifier.padding(innerPadding)
             )
         }

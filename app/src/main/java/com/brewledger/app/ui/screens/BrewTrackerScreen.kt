@@ -116,6 +116,11 @@ import com.brewledger.app.ui.ActiveBrewState
 import com.brewledger.app.ui.BrewStep
 import com.brewledger.app.ui.TimerPhase
 import com.brewledger.app.ui.components.CoffeeBeansIcon
+import com.brewledger.app.ui.i18n.LocalStrings
+import com.brewledger.app.ui.i18n.drinkTypeLabel
+import com.brewledger.app.ui.i18n.extractionLabel
+import com.brewledger.app.ui.i18n.extractionShortLabel
+import com.brewledger.app.ui.i18n.milkTypeLabel
 import com.brewledger.app.ui.theme.DialedInGreen
 import com.brewledger.app.ui.theme.ExtractionBalancedColor
 import com.brewledger.app.ui.theme.ExtractionOverColor
@@ -170,6 +175,7 @@ fun BrewTrackerScreen(
     onLogShot: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalStrings.current
     val context = LocalContext.current
     val selectedBean = beans.firstOrNull { it.id == state.selectedBeanId }
     val isFilter = state.brewMode == BrewMode.FILTER
@@ -213,58 +219,6 @@ fun BrewTrackerScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 2-Step Brew Workflow Bar: 1. Extraction <-> 2. Evaluation
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                val onExtraction = state.brewStep == BrewStep.EXTRACTION
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (onExtraction) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onGoToExtraction() }
-                ) {
-                    Text(
-                        text = "1. Extraction",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (onExtraction) FontWeight.Bold else FontWeight.Medium,
-                        color = if (onExtraction) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (!onExtraction) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onGoToEvaluation() }
-                ) {
-                    Text(
-                        text = "2. Evaluation",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (!onExtraction) FontWeight.Bold else FontWeight.Medium,
-                        color = if (!onExtraction) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-            }
-        }
-
         if (state.brewStep == BrewStep.EXTRACTION) {
         // Active Coffee Bean Selector Card
         Card(
@@ -596,7 +550,7 @@ fun BrewTrackerScreen(
                 modifier = Modifier.weight(1f)
             )
             NumericStepperCard(
-                label = "TEMP",
+                label = strings.tempLabel,
                 valueText = BrewMath.formatTemp(state.temperatureCelsius),
                 onDecrement = { onUpdateTemp(state.temperatureCelsius - 0.5) },
                 onIncrement = { onUpdateTemp(state.temperatureCelsius + 0.5) },
@@ -609,14 +563,14 @@ fun BrewTrackerScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             NumericStepperCard(
-                label = "DOSE",
+                label = strings.doseLabel,
                 valueText = BrewMath.formatGrams(state.doseGrams),
                 onDecrement = { onUpdateDose(state.doseGrams - 0.5) },
                 onIncrement = { onUpdateDose(state.doseGrams + 0.5) },
                 modifier = Modifier.weight(1f)
             )
             NumericStepperCard(
-                label = if (isFilter) "WATER" else "YIELD",
+                label = if (isFilter) strings.waterLabel else strings.yieldLabel,
                 valueText = BrewMath.formatGrams(state.yieldGrams),
                 onDecrement = { onUpdateYield(state.yieldGrams - if (isFilter) 10.0 else 1.0) },
                 onIncrement = { onUpdateYield(state.yieldGrams + if (isFilter) 10.0 else 1.0) },
@@ -627,8 +581,8 @@ fun BrewTrackerScreen(
         if (isFilter) {
             // Pour count stepper for Filter mode (default 5 pours per Joachim)
             NumericStepperCard(
-                label = "POURS",
-                valueText = "${state.pourCount} pours",
+                label = strings.poursLabel,
+                valueText = "${state.pourCount}",
                 onDecrement = { onUpdatePourCount(state.pourCount - 1) },
                 onIncrement = { onUpdatePourCount(state.pourCount + 1) },
                 modifier = Modifier.fillMaxWidth()
@@ -644,7 +598,7 @@ fun BrewTrackerScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Ratio",
+                text = strings.ratioLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 4.dp)
@@ -679,7 +633,7 @@ fun BrewTrackerScreen(
         }
 
         if (isFilter) {
-            // Filter Gear: Dripper & Paper Filter + Frozen Dose + Ledger Marks
+            // Filter Gear: Dripper & Paper Filter + Frozen Dose
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
@@ -694,7 +648,7 @@ fun BrewTrackerScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "DRIPPER",
+                        text = strings.dripperLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -714,7 +668,7 @@ fun BrewTrackerScreen(
                     }
 
                     Text(
-                        text = "PAPER FILTER",
+                        text = strings.filterPaperLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -743,7 +697,7 @@ fun BrewTrackerScreen(
                             leadingIcon = {
                                 Icon(Icons.Filled.AcUnit, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            label = { Text("Frozen Dose") }
+                            label = { Text(strings.frozenDoseLabel) }
                         )
                     }
                 }
@@ -764,7 +718,7 @@ fun BrewTrackerScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "PRESSURE / FLOW PROFILE",
+                        text = strings.pressureProfileLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -784,7 +738,7 @@ fun BrewTrackerScreen(
                     }
 
                     Text(
-                        text = "DRINK & MILK CRAFT",
+                        text = strings.drinkStyleLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -798,7 +752,7 @@ fun BrewTrackerScreen(
                             FilterChip(
                                 selected = state.drinkType == drink,
                                 onClick = { onSelectDrinkType(drink) },
-                                label = { Text(drink.label) }
+                                label = { Text(strings.drinkTypeLabel(drink)) }
                             )
                         }
                     }
@@ -814,7 +768,7 @@ fun BrewTrackerScreen(
                                 FilterChip(
                                     selected = state.milkType == milk,
                                     onClick = { onSelectMilkType(milk) },
-                                    label = { Text(milk.label) }
+                                    label = { Text(strings.milkTypeLabel(milk)) }
                                 )
                             }
                         }
@@ -822,7 +776,7 @@ fun BrewTrackerScreen(
                 }
             }
 
-            // Puck Prep (Frozen / WDT / Blind Shaker / Hog — Bottom PF & Puck Screen removed) & Ledger Marks
+            // Puck Prep
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
@@ -837,7 +791,7 @@ fun BrewTrackerScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "PUCK PREP & DOSE",
+                        text = strings.puckPrepLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -857,7 +811,7 @@ fun BrewTrackerScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
-                            label = { Text("Frozen Dose") }
+                            label = { Text(strings.frozenDoseLabel) }
                         )
                         PUCK_PREP_OPTIONS.forEach { tag ->
                             FilterChip(
@@ -884,7 +838,7 @@ fun BrewTrackerScreen(
             )
         ) {
             Text(
-                text = "Extraction Complete",
+                text = strings.extractionCompleteCta,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -927,12 +881,12 @@ fun BrewTrackerScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Edit,
-                            contentDescription = "Edit extraction",
+                            contentDescription = strings.editLabel,
                             tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Edit",
+                            text = strings.editLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary,
                             fontWeight = FontWeight.SemiBold
@@ -942,7 +896,7 @@ fun BrewTrackerScreen(
                 val timeDisplay = if (isFilter) BrewMath.formatMinSec(state.timeSeconds) else BrewMath.formatSeconds(state.timeSeconds)
                 val ratioDisplay = BrewMath.formatRatio(state.doseGrams, state.yieldGrams)
                 Text(
-                    text = "Grind ${state.grindSize} • ${BrewMath.formatGrams(state.doseGrams)} → ${BrewMath.formatGrams(state.yieldGrams)} ($ratioDisplay) • $timeDisplay • ${BrewMath.formatTemp(state.temperatureCelsius)}",
+                    text = "${strings.grindLabel} ${state.grindSize} • ${BrewMath.formatGrams(state.doseGrams)} → ${BrewMath.formatGrams(state.yieldGrams)} ($ratioDisplay) • $timeDisplay • ${BrewMath.formatTemp(state.temperatureCelsius)}",
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -964,17 +918,13 @@ fun BrewTrackerScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isFilter) "Substance V60 Ritual: Swirl & Cool" else "Substance Ritual: Stir & Let Cool",
+                            text = strings.stirRitualTitle,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (isFilter) {
-                                "Remove dripper 10s after bed clears. Taste hot, warm, and cool to follow florals & fruit."
-                            } else {
-                                "Stir thoroughly to homogenize layers, then taste hot and again after 60s as sweetness & florals open up."
-                            },
+                            text = strings.stirRitualBody,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -982,7 +932,7 @@ fun BrewTrackerScreen(
                     IconButton(onClick = onDismissStirReminder, modifier = Modifier.size(28.dp)) {
                         Icon(
                             Icons.Filled.Close,
-                            contentDescription = "Dismiss reminder",
+                            contentDescription = strings.dismissLabel,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1010,12 +960,12 @@ fun BrewTrackerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "EXTRACTION & TASTE",
+                        text = strings.extractionAndTasteTitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = state.extractionLevel.label,
+                        text = strings.extractionLabel(state.extractionLevel),
                         style = MaterialTheme.typography.labelMedium,
                         color = extractionColor(state.extractionLevel),
                         fontWeight = FontWeight.SemiBold
@@ -1047,7 +997,7 @@ fun BrewTrackerScreen(
                             )
                         ) {
                             Text(
-                                text = level.shortLabel,
+                                text = strings.extractionShortLabel(level),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -1093,7 +1043,7 @@ fun BrewTrackerScreen(
                         },
                         label = {
                             Text(
-                                text = "Apply for next brew: $tweakLabel",
+                                text = "${strings.applyNextBrew}: $tweakLabel",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -1111,17 +1061,12 @@ fun BrewTrackerScreen(
             onToggleDialedIn = onToggleDialedIn
         )
 
-        // Quick Tasting Notes Input with Speech-to-Text Mic
+        // Quick Notes Input with Speech-to-Text Mic
         OutlinedTextField(
             value = state.tastingNotes,
             onValueChange = onUpdateNotes,
-            label = { Text("Tasting Notes & Next Adjustment") },
-            placeholder = {
-                Text(
-                    if (isFilter) "e.g., Clean jasmine & peach, 3:08 drawdown..."
-                    else "e.g., Stirred well — sweet cassis, try +2s bloom..."
-                )
-            },
+            label = { Text(strings.notesSectionTitle) },
+            placeholder = { Text(strings.notesPlaceholder) },
             trailingIcon = {
                 IconButton(
                     onClick = {
@@ -1131,7 +1076,7 @@ fun BrewTrackerScreen(
                                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                             )
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Dictate tasting notes")
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, strings.speakNotesContentDesc)
                         }
                         try {
                             speechLauncher.launch(intent)
@@ -1146,7 +1091,7 @@ fun BrewTrackerScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Mic,
-                        contentDescription = "Dictate tasting notes",
+                        contentDescription = strings.speakNotesContentDesc,
                         tint = MaterialTheme.colorScheme.secondary
                     )
                 }
@@ -1178,22 +1123,22 @@ fun BrewTrackerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "SENSORY & COOLING (OPTIONAL)",
+                            text = strings.sensoryOptionalHeader,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "4D sweetness/clarity/acidity/body, dry aroma & cooled sip",
+                            text = "${strings.sweetnessLabel} • ${strings.clarityLabel} • ${strings.acidityLabel} • ${strings.bodyLabel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Icon(
                         imageVector = if (sensoryExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = "Expand sensory section"
+                        contentDescription = null
                     )
                 }
 
@@ -1201,16 +1146,16 @@ fun BrewTrackerScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                        SensoryRatingRow("Sweetness", state.sweetness) { onSetSensoryScore("sweetness", it) }
-                        SensoryRatingRow("Clarity", state.clarity) { onSetSensoryScore("clarity", it) }
-                        SensoryRatingRow("Acidity", state.acidity) { onSetSensoryScore("acidity", it) }
-                        SensoryRatingRow("Body", state.body) { onSetSensoryScore("body", it) }
+                        SensoryRatingRow(strings.sweetnessLabel, state.sweetness) { onSetSensoryScore("sweetness", it) }
+                        SensoryRatingRow(strings.clarityLabel, state.clarity) { onSetSensoryScore("clarity", it) }
+                        SensoryRatingRow(strings.acidityLabel, state.acidity) { onSetSensoryScore("acidity", it) }
+                        SensoryRatingRow(strings.bodyLabel, state.body) { onSetSensoryScore("body", it) }
 
                         OutlinedTextField(
                             value = state.dryAromaNotes,
                             onValueChange = onUpdateDryAroma,
-                            label = { Text("Dry Grounds Aroma") },
-                            placeholder = { Text("Smell before brewing: floral, peach, jasmine...") },
+                            label = { Text(strings.dryAromaLabel) },
+                            placeholder = { Text(strings.dryAromaPlaceholder) },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -1218,8 +1163,8 @@ fun BrewTrackerScreen(
                         OutlinedTextField(
                             value = state.cooledNotes,
                             onValueChange = onUpdateCooledNotes,
-                            label = { Text("Cooled Sip Evolution") },
-                            placeholder = { Text("How does it open up warm & cool?") },
+                            label = { Text(strings.cooledSipLabel) },
+                            placeholder = { Text(strings.cooledSipPlaceholder) },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -1250,9 +1195,9 @@ fun BrewTrackerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "TECHNICAL DATA — TDS & EY% (OPTIONAL)",
+                            text = strings.technicalOptionalHeader,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary,
                             fontWeight = FontWeight.Bold
@@ -1260,14 +1205,14 @@ fun BrewTrackerScreen(
                         Text(
                             text = state.computedEyPercent?.let {
                                 "TDS ${state.tdsInput}% • EY ${String.format(Locale.US, "%.1f%%", it)}"
-                            } ?: "Refractometer TDS %, Extraction Yield & flow metrics",
+                            } ?: "${strings.tdsInputLabel} • ${strings.extractionYieldLabel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Icon(
                         imageVector = if (technicalExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = "Expand technical data section"
+                        contentDescription = null
                     )
                 }
 
@@ -1299,7 +1244,7 @@ fun BrewTrackerScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Text(
-                                        text = "EXTRACTION YIELD",
+                                        text = strings.extractionYieldLabel.uppercase(Locale.ROOT),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1333,7 +1278,7 @@ fun BrewTrackerScreen(
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Back")
+                Text(strings.backLabel)
             }
             Button(
                 onClick = onLogShot,
@@ -1349,7 +1294,7 @@ fun BrewTrackerScreen(
                 Icon(Icons.Filled.CheckCircle, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Log Shot",
+                    text = strings.logShotCta,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -1368,6 +1313,7 @@ private fun LedgerMarkRow(
     onToggleFavorite: () -> Unit,
     onToggleDialedIn: () -> Unit
 ) {
+    val strings = LocalStrings.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1383,7 +1329,7 @@ private fun LedgerMarkRow(
                     modifier = Modifier.size(18.dp)
                 )
             },
-            label = { Text("Favorite") },
+            label = { Text(strings.favoriteLabel) },
             modifier = Modifier.weight(1f)
         )
         FilterChip(
@@ -1397,7 +1343,7 @@ private fun LedgerMarkRow(
                     modifier = Modifier.size(18.dp)
                 )
             },
-            label = { Text("Dialed In") },
+            label = { Text(strings.dialedInLabel) },
             colors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = DialedInGreen.copy(alpha = 0.16f)
             ),
@@ -2023,6 +1969,7 @@ private fun GrindStepperCard(
     onStep: (Double) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalStrings.current
     val isNumeric = grindSize.toDoubleOrNull() != null
     OutlinedCard(
         modifier = modifier,
@@ -2040,7 +1987,7 @@ private fun GrindStepperCard(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "GRIND SIZE",
+                text = strings.grindLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

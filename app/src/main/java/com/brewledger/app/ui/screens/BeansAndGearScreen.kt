@@ -68,6 +68,7 @@ import com.brewledger.app.data.BrewMath
 import com.brewledger.app.data.CoffeeBeanEntity
 import com.brewledger.app.data.EquipmentProfileEntity
 import com.brewledger.app.data.RoastLevel
+import com.brewledger.app.ui.i18n.LocalStrings
 import com.brewledger.app.ui.theme.DialedInGreen
 import java.time.Instant
 import java.time.ZoneId
@@ -87,6 +88,7 @@ fun BeansAndGearScreen(
     onSaveEquipment: (EquipmentProfileEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalStrings.current
     var editingBean by remember { mutableStateOf<CoffeeBeanEntity?>(null) }
     var isCreatingNewBean by remember { mutableStateOf(false) }
 
@@ -117,10 +119,10 @@ fun BeansAndGearScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("Coffee Shelf", style = MaterialTheme.typography.headlineSmall)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.coffeeShelfTitle, style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        text = "Track roast dates & dialed-in recipes",
+                        text = strings.coffeeShelfSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -138,7 +140,7 @@ fun BeansAndGearScreen(
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Add Bean")
+                    Text(strings.addBeanCta)
                 }
             }
         }
@@ -171,11 +173,11 @@ fun BeansAndGearScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Substance roasted coffees",
+                            text = strings.substanceCoffeesTitle,
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = "Boutique selection • substancecafe.com",
+                            text = "substancecafe.com",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -185,7 +187,7 @@ fun BeansAndGearScreen(
                         color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
-                            text = "${substanceBeans.size} lots",
+                            text = "${substanceBeans.size} ${strings.lotsSuffix}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             fontWeight = FontWeight.SemiBold,
@@ -214,9 +216,9 @@ fun BeansAndGearScreen(
         // Equipment & Water Chemistry Setup
         item {
             Spacer(Modifier.height(6.dp))
-            Text("Equipment & Water", style = MaterialTheme.typography.headlineSmall)
+            Text(strings.equipmentAndWaterTitle, style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Auto-attached to every brew you log",
+                text = strings.equipmentSubtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -239,7 +241,7 @@ fun BeansAndGearScreen(
                     OutlinedTextField(
                         value = machine,
                         onValueChange = { machine = it },
-                        label = { Text("Espresso Machine") },
+                        label = { Text(strings.espressoMachineLabel) },
                         placeholder = { Text("e.g., Profitec GO, Decent, Meticulous") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
@@ -248,7 +250,7 @@ fun BeansAndGearScreen(
                     OutlinedTextField(
                         value = grinder,
                         onValueChange = { grinder = it },
-                        label = { Text("Grinder") },
+                        label = { Text(strings.grinderLabel) },
                         placeholder = { Text("e.g., Niche Zero, EK43, Lagom P100") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
@@ -257,7 +259,7 @@ fun BeansAndGearScreen(
                     OutlinedTextField(
                         value = basket,
                         onValueChange = { basket = it },
-                        label = { Text("Basket") },
+                        label = { Text(strings.basketLabel) },
                         placeholder = { Text("e.g., 18g VST, 20g IMS Precision") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),

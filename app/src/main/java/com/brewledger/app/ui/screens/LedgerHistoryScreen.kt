@@ -81,6 +81,9 @@ import com.brewledger.app.ui.LedgerFilter
 import com.brewledger.app.ui.LedgerMethodFilter
 import com.brewledger.app.ui.LedgerUiState
 import com.brewledger.app.ui.components.PortafilterIcon
+import com.brewledger.app.ui.i18n.LocalStrings
+import com.brewledger.app.ui.i18n.extractionShortLabel
+import com.brewledger.app.ui.i18n.ledgerMethodLabel
 import com.brewledger.app.ui.theme.DialedInGreen
 import com.brewledger.app.ui.theme.GoldStarColor
 import java.text.SimpleDateFormat
@@ -113,6 +116,7 @@ fun LedgerHistoryScreen(
     onDeleteBrew: (BrewEntryEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalStrings.current
     var inspectedBrew by remember { mutableStateOf<BrewEntryEntity?>(null) }
     var viewMode by rememberSaveable { mutableStateOf(HistoryViewMode.LIST) }
     var collapsedDays by remember { mutableStateOf(setOf<LocalDate>()) }
@@ -152,9 +156,9 @@ fun LedgerHistoryScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SummaryMetricTile("Total Brews", allBrews.size.toString(), Modifier.weight(1f))
-                SummaryMetricTile("Dialed In", dialedInCount.toString(), Modifier.weight(1f))
-                SummaryMetricTile("Favorites", favoriteCount.toString(), Modifier.weight(1f))
+                SummaryMetricTile(strings.totalBrewsMetric, allBrews.size.toString(), Modifier.weight(1f))
+                SummaryMetricTile(strings.dialedInMetric, dialedInCount.toString(), Modifier.weight(1f))
+                SummaryMetricTile(strings.favoritesMetric, favoriteCount.toString(), Modifier.weight(1f))
             }
         }
 
@@ -162,12 +166,12 @@ fun LedgerHistoryScreen(
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = onSearchChange,
-                placeholder = { Text("Search beans, grind, aroma, tasting notes...") },
+                placeholder = { Text(strings.searchPlaceholder) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (uiState.searchQuery.isNotEmpty()) {
                         IconButton(onClick = { onSearchChange("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                            Icon(Icons.Filled.Close, contentDescription = null)
                         }
                     }
                 },
@@ -195,7 +199,7 @@ fun LedgerHistoryScreen(
                             FilterChip(
                                 selected = uiState.methodFilter == method,
                                 onClick = { onMethodFilterChange(method) },
-                                label = { Text(method.label) }
+                                label = { Text(strings.ledgerMethodLabel(method)) }
                             )
                         }
                     }
@@ -256,7 +260,7 @@ fun LedgerHistoryScreen(
                     FilterChip(
                         selected = uiState.filter == LedgerFilter.ALL,
                         onClick = { onFilterChange(LedgerFilter.ALL) },
-                        label = { Text("All Brews") }
+                        label = { Text(strings.filterAllBrews) }
                     )
                     FilterChip(
                         selected = uiState.filter == LedgerFilter.DIALED_IN,
@@ -269,7 +273,7 @@ fun LedgerHistoryScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                         },
-                        label = { Text("Dialed In") }
+                        label = { Text(strings.dialedInMetric) }
                     )
                     FilterChip(
                         selected = uiState.filter == LedgerFilter.FAVORITES,
@@ -282,7 +286,7 @@ fun LedgerHistoryScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                         },
-                        label = { Text("Favorites") }
+                        label = { Text(strings.favoritesMetric) }
                     )
                 }
 
@@ -296,7 +300,7 @@ fun LedgerHistoryScreen(
                         FilterChip(
                             selected = uiState.selectedBeanFilterId == null,
                             onClick = { onBeanFilterChange(null) },
-                            label = { Text("All Beans") }
+                            label = { Text(strings.filterAllBeans) }
                         )
                         beans.forEach { bean ->
                             FilterChip(
@@ -331,11 +335,11 @@ fun LedgerHistoryScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "No matching brews yet",
+                            text = strings.noMatchingBrewsTitle,
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Log a brew in the Brew tab or adjust your filters to see past entries.",
+                            text = strings.noMatchingBrewsBody,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -419,10 +423,11 @@ private fun TimelineDayHeader(
     isCollapsed: Boolean,
     onToggleCollapse: () -> Unit
 ) {
+    val strings = LocalStrings.current
     val today = LocalDate.now()
     val label = when (date) {
-        today -> "Today"
-        today.minusDays(1) -> "Yesterday"
+        today -> strings.todayLabel
+        today.minusDays(1) -> strings.yesterdayLabel
         else -> date.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
     }
     Surface(
@@ -452,13 +457,13 @@ private fun TimelineDayHeader(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "$count ${if (count == 1) "brew" else "brews"}",
+                    text = "$count ${if (count == 1) strings.brewSingular else strings.brewPlural}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Icon(
                     imageVector = if (isCollapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-                    contentDescription = if (isCollapsed) "Expand day" else "Fold day",
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -923,6 +928,7 @@ private fun BrewDetailSheet(
     onSaveUpdated: (BrewEntryEntity) -> Unit,
     onDelete: () -> Unit
 ) {
+    val strings = LocalStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var editedNotes by remember(brew.id, brew.tastingNotes) { mutableStateOf(brew.tastingNotes) }
     var editedCooledNotes by remember(brew.id, brew.cooledNotes) { mutableStateOf(brew.cooledNotes) }
@@ -968,8 +974,8 @@ private fun BrewDetailSheet(
                         text = buildList {
                             if (brew.roasterSnapshot.isNotBlank()) add(brew.roasterSnapshot)
                             if (isFilter) {
-                                add(brew.dripper.ifBlank { "Filter" })
-                                if (brew.pourCount > 0) add("${brew.pourCount} pours")
+                                add(brew.dripper.ifBlank { strings.modeFilter })
+                                if (brew.pourCount > 0) add("${brew.pourCount}")
                             } else {
                                 add(ShotStyle.displayLabel(brew.shotStyle))
                                 add(pressure.label)
@@ -983,7 +989,7 @@ private fun BrewDetailSheet(
                 IconButton(onClick = onDelete) {
                     Icon(
                         Icons.Filled.Delete,
-                        contentDescription = "Delete brew",
+                        contentDescription = strings.deleteLabel,
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
@@ -1004,10 +1010,10 @@ private fun BrewDetailSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        LedgerStatColumn("GRIND", brew.grindSize)
-                        LedgerStatColumn("DOSE", BrewMath.formatGrams(brew.doseGrams))
-                        LedgerStatColumn(if (isFilter) "WATER" else "YIELD", BrewMath.formatGrams(brew.yieldGrams))
-                        LedgerStatColumn("RATIO", BrewMath.formatRatioDetailed(brew.doseGrams, brew.yieldGrams))
+                        LedgerStatColumn(strings.statGrind, brew.grindSize)
+                        LedgerStatColumn(strings.statDose, BrewMath.formatGrams(brew.doseGrams))
+                        LedgerStatColumn(if (isFilter) strings.statWater else strings.statYield, BrewMath.formatGrams(brew.yieldGrams))
+                        LedgerStatColumn(strings.statRatio, BrewMath.formatRatioDetailed(brew.doseGrams, brew.yieldGrams))
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Row(
@@ -1015,15 +1021,15 @@ private fun BrewDetailSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         if (isFilter) {
-                            LedgerStatColumn("POURS", "${brew.pourCount}")
-                            LedgerStatColumn("TOTAL", BrewMath.formatMinSec(brew.timeSeconds))
-                            LedgerStatColumn("TASTE", extraction.shortLabel)
-                            LedgerStatColumn("TEMP", BrewMath.formatTemp(brew.temperatureCelsius))
+                            LedgerStatColumn(strings.statPours, "${brew.pourCount}")
+                            LedgerStatColumn(strings.statTotal, BrewMath.formatMinSec(brew.timeSeconds))
+                            LedgerStatColumn(strings.statTaste, strings.extractionShortLabel(extraction))
+                            LedgerStatColumn(strings.statTemp, BrewMath.formatTemp(brew.temperatureCelsius))
                         } else {
-                            LedgerStatColumn("BLOOM", BrewMath.formatSeconds(brew.preInfusionSeconds))
-                            LedgerStatColumn("TOTAL", BrewMath.formatSeconds(brew.timeSeconds))
-                            LedgerStatColumn("FLOW", if (flowRate > 0.0) String.format(Locale.US, "%.1f g/s", flowRate) else "—")
-                            LedgerStatColumn("TEMP", BrewMath.formatTemp(brew.temperatureCelsius))
+                            LedgerStatColumn(strings.statBloom, BrewMath.formatSeconds(brew.preInfusionSeconds))
+                            LedgerStatColumn(strings.statTotal, BrewMath.formatSeconds(brew.timeSeconds))
+                            LedgerStatColumn(strings.statFlow, if (flowRate > 0.0) String.format(Locale.US, "%.1f g/s", flowRate) else "—")
+                            LedgerStatColumn(strings.statTemp, BrewMath.formatTemp(brew.temperatureCelsius))
                         }
                     }
                     if (brew.tdsPercent != null || brew.extractionYieldPercent != null) {
@@ -1032,7 +1038,7 @@ private fun BrewDetailSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            LedgerStatColumn("TASTE", extraction.shortLabel)
+                            LedgerStatColumn(strings.statTaste, strings.extractionShortLabel(extraction))
                             brew.tdsPercent?.let {
                                 LedgerStatColumn("TDS", String.format(Locale.US, "%.1f%%", it))
                             }
@@ -1055,38 +1061,38 @@ private fun BrewDetailSheet(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        LedgerStatColumn("SWEET", if (brew.sweetness > 0) "${brew.sweetness}/5" else "—")
-                        LedgerStatColumn("CLARITY", if (brew.clarity > 0) "${brew.clarity}/5" else "—")
-                        LedgerStatColumn("ACIDITY", if (brew.acidity > 0) "${brew.acidity}/5" else "—")
-                        LedgerStatColumn("BODY", if (brew.body > 0) "${brew.body}/5" else "—")
+                        LedgerStatColumn(strings.statSweet, if (brew.sweetness > 0) "${brew.sweetness}/5" else "—")
+                        LedgerStatColumn(strings.statClarity, if (brew.clarity > 0) "${brew.clarity}/5" else "—")
+                        LedgerStatColumn(strings.statAcidity, if (brew.acidity > 0) "${brew.acidity}/5" else "—")
+                        LedgerStatColumn(strings.statBody, if (brew.body > 0) "${brew.body}/5" else "—")
                     }
                 }
             }
 
             val equipLines = buildList {
                 if (!isFilter && drink.usesMilk) {
-                    add("Drink: ${drink.label} (${milk.label})")
+                    add("${strings.drinkStyleLabel}: ${drink.label} (${milk.label})")
                 }
                 if (isFilter) {
-                    if (brew.dripper.isNotBlank()) add("Dripper: ${brew.dripper}")
-                    if (brew.filterPaper.isNotBlank()) add("Paper: ${brew.filterPaper}")
+                    if (brew.dripper.isNotBlank()) add("${strings.dripperLabel}: ${brew.dripper}")
+                    if (brew.filterPaper.isNotBlank()) add("${strings.filterPaperLabel}: ${brew.filterPaper}")
                 } else {
-                    if (brew.machineSnapshot.isNotBlank()) add("Machine: ${brew.machineSnapshot}")
-                    if (brew.basketSnapshot.isNotBlank()) add("Basket: ${brew.basketSnapshot}")
+                    if (brew.machineSnapshot.isNotBlank()) add("${strings.espressoMachineLabel}: ${brew.machineSnapshot}")
+                    if (brew.basketSnapshot.isNotBlank()) add("${strings.basketLabel}: ${brew.basketSnapshot}")
                 }
-                if (brew.grinderSnapshot.isNotBlank()) add("Grinder: ${brew.grinderSnapshot}")
-                if (brew.waterSnapshot.isNotBlank()) add("Water: ${brew.waterSnapshot}")
+                if (brew.grinderSnapshot.isNotBlank()) add("${strings.grinderLabel}: ${brew.grinderSnapshot}")
+                if (brew.waterSnapshot.isNotBlank()) add("${strings.waterProfileLabel}: ${brew.waterSnapshot}")
                 val prep = buildList {
-                    if (brew.frozenDose) add("Frozen Dose")
+                    if (brew.frozenDose) add(strings.frozenDoseLabel)
                     brew.puckPrepTags.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { add(it) }
                 }
-                if (prep.isNotEmpty()) add("Prep: ${prep.joinToString(", ")}")
-                if (brew.dryAromaNotes.isNotBlank()) add("Dry Aroma: ${brew.dryAromaNotes}")
+                if (prep.isNotEmpty()) add("${strings.puckPrepLabel}: ${prep.joinToString(", ")}")
+                if (brew.dryAromaNotes.isNotBlank()) add("${strings.dryAromaLabel}: ${brew.dryAromaNotes}")
             }
             if (equipLines.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "SETUP & RITUAL",
+                        text = strings.setupAndRitualHeader,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1099,7 +1105,7 @@ private fun BrewDetailSheet(
             OutlinedTextField(
                 value = editedNotes,
                 onValueChange = { editedNotes = it },
-                label = { Text("Hot Sip / Tasting Notes") },
+                label = { Text(strings.notesLabel) },
                 minLines = 2,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -1108,7 +1114,7 @@ private fun BrewDetailSheet(
             OutlinedTextField(
                 value = editedCooledNotes,
                 onValueChange = { editedCooledNotes = it },
-                label = { Text("Cooled Sip Evolution") },
+                label = { Text(strings.cooledSipLabel) },
                 minLines = 1,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -1130,7 +1136,7 @@ private fun BrewDetailSheet(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("Save Notes")
+                    Text(strings.saveNotesCta)
                 }
                 Button(
                     onClick = onRepeat,
@@ -1139,7 +1145,7 @@ private fun BrewDetailSheet(
                 ) {
                     Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Repeat Recipe")
+                    Text(strings.repeatRecipeCta)
                 }
             }
 

@@ -10,10 +10,20 @@ import com.brewledger.app.sync.SecureSyncPreferences
 import com.brewledger.app.sync.SheetsSyncEngine
 import com.brewledger.app.sync.SyncScheduler
 import com.brewledger.app.sync.SyncStatus
+import com.brewledger.app.ui.i18n.LanguagePreferences
+import com.brewledger.app.update.AppUpdateManager
 
 class BrewLedgerApplication : Application() {
     val database: BrewLedgerDatabase by lazy {
         BrewLedgerDatabase.getInstance(this)
+    }
+
+    val languagePreferences: LanguagePreferences by lazy {
+        LanguagePreferences(this)
+    }
+
+    val updateManager: AppUpdateManager by lazy {
+        AppUpdateManager()
     }
 
     val syncPreferences: SecureSyncPreferences by lazy {
