@@ -435,6 +435,7 @@ fun LedgerHistoryScreen(
         }.collectAsStateWithLifecycle(initialValue = null)
         BrewDetailSheet(
             brew = latestEntry,
+            beans = beans,
             telemetry = telemetry,
             onDismiss = { inspectedBrew = null },
             onRepeat = {
@@ -999,6 +1000,7 @@ private fun SmallBadge(
 @Composable
 private fun BrewDetailSheet(
     brew: BrewEntryEntity,
+    beans: List<CoffeeBeanEntity>,
     telemetry: ShotTelemetryEntity?,
     onDismiss: () -> Unit,
     onRepeat: () -> Unit,
@@ -1007,6 +1009,9 @@ private fun BrewDetailSheet(
 ) {
     val strings = LocalStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var editedCoffeeName by remember(brew.id, brew.coffeeNameSnapshot) { mutableStateOf(brew.coffeeNameSnapshot) }
+    var editedBeanId by remember(brew.id, brew.coffeeBeanId) { mutableStateOf(brew.coffeeBeanId) }
+    var editedRoaster by remember(brew.id, brew.roasterSnapshot) { mutableStateOf(brew.roasterSnapshot) }
     var editedNotes by remember(brew.id, brew.tastingNotes) { mutableStateOf(brew.tastingNotes) }
     var editedCooledNotes by remember(brew.id, brew.cooledNotes) { mutableStateOf(brew.cooledNotes) }
     val extraction = ExtractionLevel.fromNameOrDefault(brew.extractionLevel)
@@ -1197,6 +1202,54 @@ private fun BrewDetailSheet(
             }
 
             OutlinedTextField(
+                value = editedCoffeeName,
+                onValueChange = {
+                    editedCoffeeName = it
+                    val matchedBean = beans.firstOrNull { b -> b.name.equals(it.trim(), ignoreCase = true) }
+                    editedBeanId = matchedBean?.id
+                    if (matchedBean != null) {
+                        editedRoaster = matchedBean.roaster
+                    }
+                },
+                label = { Text(strings.coffeeNameLabel) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (beans.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    beans.forEach { bean ->
+                        val isSelected = editedBeanId == bean.id ||
+                            editedCoffeeName.trim().equals(bean.name, ignoreCase = true)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                editedCoffeeName = bean.name
+                                editedBeanId = bean.id
+                                editedRoaster = bean.roaster
+                            },
+                            label = {
+                                Text(
+                                    text = com.brewledger.app.ui.i18n.BeanLocalizer.localizeCoffeeName(
+                                        bean.name,
+                                        strings.language
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
                 value = editedNotes,
                 onValueChange = { editedNotes = it },
                 label = { Text(strings.notesLabel) },
@@ -1220,8 +1273,12 @@ private fun BrewDetailSheet(
             ) {
                 OutlinedButton(
                     onClick = {
+                        val cleanedName = editedCoffeeName.trim().ifBlank { brew.coffeeNameSnapshot }
                         onSaveUpdated(
                             brew.copy(
+                                coffeeBeanId = editedBeanId,
+                                coffeeNameSnapshot = cleanedName,
+                                roasterSnapshot = editedRoaster,
                                 tastingNotes = editedNotes.trim(),
                                 cooledNotes = editedCooledNotes.trim()
                             )
