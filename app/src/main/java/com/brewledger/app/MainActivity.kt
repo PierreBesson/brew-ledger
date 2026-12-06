@@ -148,8 +148,12 @@ class MainActivity : ComponentActivity() {
                         nextDialInPreferences = app.nextDialInPreferences,
                         alertSettings = alertSettings,
                         onUpdateAlertSettings = { updated ->
+                            val justEnabledSound = !alertSettings.soundEnabled && updated.soundEnabled
                             alertSettings = updated
                             app.alertPreferences.save(updated)
+                            if (justEnabledSound) {
+                                app.alertEngine.playPreviewChime()
+                            }
                         },
                         customPourSchedule = customPourSchedule,
                         onSavePourSchedule = { steps ->

@@ -200,6 +200,88 @@ object BeanLocalizer {
     }
 
     /**
+     * Localizes default pour schedule notes into EN / FR / ZH while preserving custom user notes.
+     */
+    fun localizePourNote(rawNote: String, language: AppLanguage): String {
+        val n = rawNote.trim()
+        if (n.isEmpty()) return ""
+        val lower = n.lowercase(Locale.ROOT)
+        return when {
+            lower == "bloom • fast spiral" -> when (language) {
+                AppLanguage.CHINESE -> "闷蒸 • 快速绕圈"
+                AppLanguage.FRENCH -> "Bloom • spirale rapide"
+                AppLanguage.ENGLISH -> "Bloom • fast spiral"
+            }
+            lower == "big horizontal spiral" -> when (language) {
+                AppLanguage.CHINESE -> "大范围水平绕圈"
+                AppLanguage.FRENCH -> "Grande spirale horizontale"
+                AppLanguage.ENGLISH -> "Big horizontal spiral"
+            }
+            lower == "high agitation spiral" -> when (language) {
+                AppLanguage.CHINESE -> "高扰动螺旋注水"
+                AppLanguage.FRENCH -> "Spirale haute agitation"
+                AppLanguage.ENGLISH -> "High agitation spiral"
+            }
+            lower == "push to bed edges" -> when (language) {
+                AppLanguage.CHINESE -> "注水至粉床边缘"
+                AppLanguage.FRENCH -> "Verser jusqu'aux bords"
+                AppLanguage.ENGLISH -> "Push to bed edges"
+            }
+            lower.startsWith("final spiral") -> when (language) {
+                AppLanguage.CHINESE -> "尾段绕圈 • 3:00–3:15 完成"
+                AppLanguage.FRENCH -> "Spirale finale • 3:00–3:15"
+                AppLanguage.ENGLISH -> "Final spiral • draw down 3:00–3:15"
+            }
+            lower == "spiral pour" -> when (language) {
+                AppLanguage.CHINESE -> "螺旋注水"
+                AppLanguage.FRENCH -> "Versement en spirale"
+                AppLanguage.ENGLISH -> "Spiral pour"
+            }
+            lower == "single pour" -> when (language) {
+                AppLanguage.CHINESE -> "一刀流注水"
+                AppLanguage.FRENCH -> "Versement unique"
+                AppLanguage.ENGLISH -> "Single pour"
+            }
+            else -> n
+        }
+    }
+
+    /**
+     * Localizes default preset/ledger loaded banners in BrewTrackerScreen.
+     */
+    fun localizeLoadedFromLabel(rawLabel: String, language: AppLanguage): String {
+        val lower = rawLabel.lowercase(Locale.ROOT)
+        return when {
+            lower.contains("loaded from ledger") -> when (language) {
+                AppLanguage.CHINESE -> "已从历史记录加载配方"
+                AppLanguage.FRENCH -> "Recette chargée depuis le journal"
+                AppLanguage.ENGLISH -> rawLabel
+            }
+            lower.contains("substance v60") -> when (language) {
+                AppLanguage.CHINESE -> "Substance V60 预设 • 12g → 200g • 5段"
+                AppLanguage.FRENCH -> "Préréglage Substance V60 • 12g → 200g • 5 versements"
+                AppLanguage.ENGLISH -> rawLabel
+            }
+            lower.contains("substance bloom") -> when (language) {
+                AppLanguage.CHINESE -> "Substance Bloom 预设 • 20g → 54g • 91°C"
+                AppLanguage.FRENCH -> "Préréglage Substance Bloom • 20g → 54g • 91°C"
+                AppLanguage.ENGLISH -> rawLabel
+            }
+            lower.contains("dialed-in") -> when (language) {
+                AppLanguage.CHINESE -> "已加载上次调好的配方"
+                AppLanguage.FRENCH -> "Dernière recette réglée chargée"
+                AppLanguage.ENGLISH -> rawLabel
+            }
+            lower.contains("last brew") -> when (language) {
+                AppLanguage.CHINESE -> "已加载上次冲煮配方"
+                AppLanguage.FRENCH -> "Dernière recette chargée"
+                AppLanguage.ENGLISH -> rawLabel
+            }
+            else -> rawLabel
+        }
+    }
+
+    /**
      * Multilingual search helper: returns all known localized strings (EN/FR/ZH name, origin,
      * tasting notes) for [englishName] so searching in any language finds matching beans & logs.
      */

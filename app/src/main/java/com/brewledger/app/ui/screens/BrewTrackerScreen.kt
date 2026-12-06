@@ -376,7 +376,7 @@ fun BrewTrackerScreen(
                     }
                     state.loadedFromLabel?.let { label ->
                         Text(
-                            text = label,
+                            text = com.brewledger.app.ui.i18n.BeanLocalizer.localizeLoadedFromLabel(label, strings.language),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -1663,61 +1663,27 @@ private fun TimerAlertControlsRow(
     val strings = LocalStrings.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AlertTogglePill(
-                enabled = alertSettings.soundEnabled,
-                icon = if (alertSettings.soundEnabled) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsOff,
-                label = strings.alertSoundLabel,
-                onClick = { onUpdateAlertSettings(alertSettings.copy(soundEnabled = !alertSettings.soundEnabled)) }
-            )
-            AlertTogglePill(
-                enabled = alertSettings.voiceEnabled,
-                icon = if (alertSettings.voiceEnabled) Icons.Filled.RecordVoiceOver else Icons.Filled.VoiceOverOff,
-                label = strings.alertVoiceLabel,
-                onClick = { onUpdateAlertSettings(alertSettings.copy(voiceEnabled = !alertSettings.voiceEnabled)) }
-            )
-            AlertTogglePill(
-                enabled = alertSettings.hapticEnabled,
-                icon = Icons.Filled.Vibration,
-                label = strings.alertHapticLabel,
-                onClick = { onUpdateAlertSettings(alertSettings.copy(hapticEnabled = !alertSettings.hapticEnabled)) }
-            )
-        }
-
-        if (isTimerRunning) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.WbSunny,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = strings.screenAwakeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+        AlertTogglePill(
+            enabled = alertSettings.hapticEnabled,
+            icon = Icons.Filled.Vibration,
+            label = strings.alertHapticLabel,
+            onClick = { onUpdateAlertSettings(alertSettings.copy(hapticEnabled = !alertSettings.hapticEnabled)) }
+        )
+        AlertTogglePill(
+            enabled = alertSettings.soundEnabled,
+            icon = if (alertSettings.soundEnabled) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsOff,
+            label = strings.alertSoundLabel,
+            onClick = { onUpdateAlertSettings(alertSettings.copy(soundEnabled = !alertSettings.soundEnabled)) }
+        )
+        AlertTogglePill(
+            enabled = alertSettings.voiceEnabled,
+            icon = if (alertSettings.voiceEnabled) Icons.Filled.RecordVoiceOver else Icons.Filled.VoiceOverOff,
+            label = strings.alertVoiceLabel,
+            onClick = { onUpdateAlertSettings(alertSettings.copy(voiceEnabled = !alertSettings.voiceEnabled)) }
+        )
     }
 }
 
@@ -1945,16 +1911,6 @@ private fun FilterPourTimerHeroCard(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
-                    } else {
-                        Text(
-                            text = if (state.isTimerRunning) {
-                                "Drawdown — remove dripper 10s after bed clears"
-                            } else {
-                                "Rinse paper 100g • Fast 3–4s spirals to bed edges"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -2039,7 +1995,10 @@ private fun FilterPourTimerHeroCard(
                                     }
                                 )
                                 Text(
-                                    text = step.note,
+                                    text = com.brewledger.app.ui.i18n.BeanLocalizer.localizePourNote(
+                                        step.note,
+                                        strings.language
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (isCurrent) MaterialTheme.colorScheme.onSecondaryContainer
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2063,14 +2022,9 @@ private fun FilterPourTimerHeroCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Manual drawdown time",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SmallStepChip("-5s") { onUpdateTime(state.timeSeconds - 5.0) }
                     SmallStepChip("+5s") { onUpdateTime(state.timeSeconds + 5.0) }
@@ -2344,13 +2298,6 @@ private fun ShotTimerHeroCard(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
-                    } else if (state.selectedProfileDescription.isNotBlank()) {
-                        Text(
-                            text = state.selectedProfileDescription,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2
-                        )
                     }
                 }
             }

@@ -104,10 +104,16 @@ fun BeansAndGearScreen(
     var editingBean by remember { mutableStateOf<CoffeeBeanEntity?>(null) }
     var isCreatingNewBean by remember { mutableStateOf(false) }
 
-    var editableSchedule by remember(customPourSchedule) {
+    var editableSchedule by remember(customPourSchedule, strings.language) {
         mutableStateOf(
             (customPourSchedule ?: PourSchedulePreferences.defaultSubstanceSteps())
-                .map { Triple(it.startSeconds.toString(), it.targetGrams.toString(), it.note) }
+                .map {
+                    Triple(
+                        it.startSeconds.toString(),
+                        it.targetGrams.toString(),
+                        BeanLocalizer.localizePourNote(it.note, strings.language)
+                    )
+                }
         )
     }
 

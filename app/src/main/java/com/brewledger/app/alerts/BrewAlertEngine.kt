@@ -20,7 +20,7 @@ import kotlin.math.sin
 
 data class AlertSettings(
     val soundEnabled: Boolean = true,
-    val voiceEnabled: Boolean = true,
+    val voiceEnabled: Boolean = false,
     val hapticEnabled: Boolean = true
 )
 
@@ -29,7 +29,7 @@ class AlertPreferences(context: Context) {
 
     fun load(): AlertSettings = AlertSettings(
         soundEnabled = prefs.getBoolean(KEY_SOUND, true),
-        voiceEnabled = prefs.getBoolean(KEY_VOICE, true),
+        voiceEnabled = prefs.getBoolean(KEY_VOICE, false),
         hapticEnabled = prefs.getBoolean(KEY_HAPTIC, true)
     )
 
@@ -249,7 +249,7 @@ class BrewAlertEngine(context: Context) {
         AppLanguage.FRENCH -> if (step.number == 1) {
             "Début du bloom, versez jusqu'à ${step.targetGrams} grammes"
         } else {
-            "Versage ${step.number}, objectif ${step.targetGrams} grammes"
+            "Versement ${step.number}, objectif ${step.targetGrams} grammes"
         }
         AppLanguage.ENGLISH -> if (step.number == 1) {
             "Start bloom, pour to ${step.targetGrams} grams"
@@ -282,20 +282,24 @@ class BrewAlertEngine(context: Context) {
         AppLanguage.ENGLISH -> "Target time reached"
     }
 
-    // === Synthesized PCM Audio (Zero External Assets) ===
+    // === Synthesized PCM Audio (Zero External Assets, USAGE_MEDIA + MODE_STREAM) ===
+
+    fun playPreviewChime() {
+        playStageChime()
+    }
 
     private fun playCountdownTick() {
         audioExecutor.execute {
-            val pcm = synthesizeTone(freqHz = 660.0, durationMs = 45, volume = 0.22, decayRate = 45.0)
+            val pcm = synthesizeTone(freqHz = 720.0, durationMs = 55, volume = 0.55, decayRate = 32.0)
             playPcm(pcm)
         }
     }
 
     private fun playStageChime() {
         audioExecutor.execute {
-            val first = synthesizeTone(freqHz = 523.25, durationMs = 110, volume = 0.36, decayRate = 12.0, addHarmonic = true)
+            val first = synthesizeTone(freqHz = 523.25, durationMs = 130, volume = 0.78, decayRate = 10.0, addHarmonic = true)
             val gap = ShortArray((SAMPLE_RATE * 0.035).toInt())
-            val second = synthesizeTone(freqHz = 783.99, durationMs = 200, volume = 0.40, decayRate = 9.0, addHarmonic = true)
+            val second = synthesizeTone(freqHz = 783.99, durationMs = 240, volume = 0.85, decayRate = 7.5, addHarmonic = true)
             playPcm(first + gap + second)
         }
     }
@@ -304,8 +308,8 @@ class BrewAlertEngine(context: Context) {
         audioExecutor.execute {
             val chord = synthesizeChord(
                 freqsHz = doubleArrayOf(523.25, 659.25, 783.99),
-                durationMs = 380,
-                volume = 0.36
+                durationMs = 440,
+                volume = 0.82
             )
             playPcm(chord)
         }
@@ -347,7 +351,7 @@ class BrewAlertEngine(context: Context) {
         for (i in 0 until count) {
             val t = i.toDouble() / SAMPLE_RATE
             val attack = if (i < attackSamples) i.toDouble() / attackSamples else 1.0
-            val env = attack * exp(-6.5 * t)
+            val env = attack * exp(-5.5 * t)
             var sum = 0.0
             for (f in freqsHz) {
                 sum += sin(2.0 * PI * f * t)
@@ -361,13 +365,20 @@ class BrewAlertEngine(context: Context) {
     }
 
     private fun playPcm(samples: ShortArray) {
+        var track: AudioTrack? = null
         runCatching {
-            val byteSize = samples.size * 2
-            val track = AudioTrack.Builder()
+            val minBuf = AudioTrack.getMinBufferSize(
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_OUT_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            ).coerceAtLeast(4096)
+            val bufferSize = maxOf(minBuf, samples.size * 2)
+
+            track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
                 .setAudioFormat(
@@ -377,15 +388,21 @@ class BrewAlertEngine(context: Context) {
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build()
                 )
-                .setBufferSizeInBytes(byteSize.coerceAtLeast(4096))
-                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(bufferSize)
+                .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
-            track.write(samples, 0, samples.size)
-            track.play()
-            val sleepMs = (samples.size * 1000L / SAMPLE_RATE) + 40L
-            Thread.sleep(sleepMs)
-            track.stop()
-            track.release()
+
+            track?.play()
+            track?.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+            // Brief tail pad so hardware buffer finishes draining before stop()
+            val tailSilence = ShortArray((SAMPLE_RATE * 0.06).toInt())
+            track?.write(tailSilence, 0, tailSilence.size, AudioTrack.WRITE_BLOCKING)
+            val waitMs = (samples.size * 1000L / SAMPLE_RATE) + 80L
+            Thread.sleep(waitMs)
+        }
+        runCatching {
+            track?.stop()
+            track?.release()
         }
     }
 
@@ -426,6 +443,6 @@ class BrewAlertEngine(context: Context) {
     }
 
     companion object {
-        private const val SAMPLE_RATE = 22050
+        private const val SAMPLE_RATE = 44100
     }
 }
