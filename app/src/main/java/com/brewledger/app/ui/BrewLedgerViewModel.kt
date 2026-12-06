@@ -829,8 +829,8 @@ class BrewLedgerViewModel(
             }
             _snackbarMessage.value = when {
                 entry.isDialedIn -> "Dialed-in ${state.brewMode.label.lowercase()} saved ✓"
-                isFilter -> "Filter brew saved to BrewLog"
-                else -> "Espresso shot saved to BrewLog"
+                isFilter -> "Filter brew saved to Cadence"
+                else -> "Espresso shot saved to Cadence"
             }
             onLogged()
         }

@@ -497,7 +497,7 @@ fun BrewLedgerApp(
                     ) {
                         Text(
                             text = when (selectedTab) {
-                                BrewTab.BREW -> "BrewLog"
+                                BrewTab.BREW -> "Cadence"
                                 BrewTab.LEDGER -> strings.titlePastBrews
                                 BrewTab.BEANS -> strings.titleBeansAndGear
                                 BrewTab.GUIDE -> strings.titleDialInGuide

@@ -158,7 +158,7 @@ class AppUpdateManager(
 
     companion object {
         const val DEFAULT_LATEST_RELEASE_URL =
-            "https://api.github.com/repos/PierreBesson/brewlog/releases/latest"
+            "https://api.github.com/repos/PierreBesson/cadence-brewlog/releases/latest"
 
         internal fun parseReleaseInfo(root: JsonObject): ReleaseUpdateInfo? {
             val tagName = root["tag_name"]?.jsonPrimitive?.content?.trim().orEmpty()
