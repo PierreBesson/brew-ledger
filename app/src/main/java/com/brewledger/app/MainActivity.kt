@@ -422,6 +422,7 @@ fun BrewLedgerApp(
             onImportShotToLog = { entry ->
                 viewModel.importMeticulousHistoryShot(entry, loadIntoBrewInstead = false)
             },
+            onImportAllShots = viewModel::importAllMeticulousHistoryShots,
             onLoadShotIntoBrew = { entry ->
                 viewModel.importMeticulousHistoryShot(entry, loadIntoBrewInstead = true)
                 selectedTab = BrewTab.BREW

@@ -514,7 +514,7 @@ class BrewLedgerViewModel(
     }
 
     fun deleteShotProfile(profile: ShotProfileEntity) {
-        if (profile.isBuiltIn) return
+        if (profile.id == 0L) return
         viewModelScope.launch {
             repository.deleteShotProfile(profile)
             if (_activeBrew.value.selectedProfileKey == profile.profileKey) {
@@ -1360,6 +1360,66 @@ class BrewLedgerViewModel(
         }
     }
 
+    fun importAllMeticulousHistoryShots() {
+        val baseUrl = meticulousConfig.value.baseUrl
+        val history = _meticulousHistory.value
+        if (history.isEmpty()) return
+        viewModelScope.launch {
+            _isLoadingMeticulous.value = true
+            val alreadyImported = repository.getImportedMeticulousShotIds()
+            val pendingEntries = history.filter { entry ->
+                val key = entry.id.ifBlank { entry.dbKey?.toString().orEmpty() }
+                key.isBlank() || key !in alreadyImported
+            }
+            if (pendingEntries.isEmpty()) {
+                _isLoadingMeticulous.value = false
+                _snackbarMessage.value = "All Meticulous shots are already imported"
+                return@launch
+            }
+
+            val withData = pendingEntries.filter { !it.data.isNullOrEmpty() }
+            val needFetch = pendingEntries.filter { it.data.isNullOrEmpty() }
+            val fetchedByKey = mutableMapOf<String, MeticulousHistoryEntry>()
+            if (baseUrl.isNotBlank() && needFetch.isNotEmpty()) {
+                val idsToFetch = needFetch.mapNotNull { entry ->
+                    entry.id.ifBlank { entry.dbKey?.toString().orEmpty() }.takeIf { it.isNotBlank() }
+                }
+                idsToFetch.chunked(10).forEach { batch ->
+                    meticulousApiClient.fetchShotsByIds(baseUrl, batch)
+                        .getOrNull()
+                        ?.forEach { full ->
+                            val key = full.id.ifBlank { full.dbKey?.toString().orEmpty() }
+                            if (key.isNotBlank()) fetchedByKey[key] = full
+                        }
+                }
+            }
+
+            val resolvedEntries = buildList {
+                addAll(withData)
+                needFetch.forEach { summary ->
+                    val key = summary.id.ifBlank { summary.dbKey?.toString().orEmpty() }
+                    add(fetchedByKey[key] ?: summary)
+                }
+            }
+
+            var importedCount = 0
+            val currentDose = _activeBrew.value.doseGrams
+            resolvedEntries.forEach { fullEntry ->
+                val parsed = MeticulousShotMapper.mapHistoryEntry(fullEntry, currentDose)
+                if (saveParsedShotDirectly(parsed, emitSnackbar = false)) {
+                    importedCount += 1
+                }
+            }
+            _importedMeticulousShotIds.value = repository.getImportedMeticulousShotIds()
+            _isLoadingMeticulous.value = false
+            _snackbarMessage.value = if (importedCount > 0) {
+                "Imported $importedCount Meticulous shot${if (importedCount == 1) "" else "s"}"
+            } else {
+                "All Meticulous shots are already imported"
+            }
+        }
+    }
+
     fun importMeticulousShotFile(rawJson: String, loadIntoBrewInstead: Boolean = false) {
         viewModelScope.launch {
             val parsedResult = MeticulousShotMapper.parseShotFile(rawJson, _activeBrew.value.doseGrams)
@@ -1399,11 +1459,16 @@ class BrewLedgerViewModel(
         }
     }
 
-    private suspend fun saveParsedShotDirectly(parsed: ParsedMeticulousShot) {
+    private suspend fun saveParsedShotDirectly(
+        parsed: ParsedMeticulousShot,
+        emitSnackbar: Boolean = true
+    ): Boolean {
         val shotId = parsed.shotId
         if (shotId != null && repository.hasMeticulousShot(shotId)) {
-            _snackbarMessage.value = "Shot already imported in Past Brews"
-            return
+            if (emitSnackbar) {
+                _snackbarMessage.value = "Shot already imported in Past Brews"
+            }
+            return false
         }
         val savedProfile = parsed.mappedProfile?.let { repository.upsertMeticulousProfile(it) }
         val state = _activeBrew.value
@@ -1442,7 +1507,10 @@ class BrewLedgerViewModel(
             hasShotGraph = parsed.telemetry.samplesJson.length > 2
         )
         repository.logBrewWithTelemetry(entry, parsed.telemetry)
-        _snackbarMessage.value = "Imported ${parsed.profileName} (${BrewMath.formatGrams(parsed.yieldGrams)} in ${BrewMath.formatSeconds(parsed.timeSeconds)})"
+        if (emitSnackbar) {
+            _snackbarMessage.value = "Imported ${parsed.profileName} (${BrewMath.formatGrams(parsed.yieldGrams)} in ${BrewMath.formatSeconds(parsed.timeSeconds)})"
+        }
+        return true
     }
 
     override fun onCleared() {

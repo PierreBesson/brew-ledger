@@ -60,10 +60,15 @@ fun MeticulousImportSheet(
     onRefreshHistory: () -> Unit,
     onSyncProfiles: () -> Unit,
     onImportShotToLog: (MeticulousHistoryEntry) -> Unit,
+    onImportAllShots: () -> Unit,
     onLoadShotIntoBrew: (MeticulousHistoryEntry) -> Unit,
     onPickShotJsonFile: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val unimportedCount = history.count { entry ->
+        val key = entry.id.ifBlank { entry.dbKey?.toString().orEmpty() }
+        key.isBlank() || key !in importedShotIds
+    }
 
     LaunchedEffect(config.baseUrl) {
         if (config.baseUrl.isNotBlank()) {
@@ -139,12 +144,38 @@ fun MeticulousImportSheet(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            Text(
-                text = "RECENT MACHINE SHOTS",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "RECENT MACHINE SHOTS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.Bold
+                )
+                if (config.baseUrl.isNotBlank() && unimportedCount > 0) {
+                    Button(
+                        onClick = onImportAllShots,
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CloudDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "Import All ($unimportedCount)",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
 
             when {
                 config.baseUrl.isBlank() -> {

@@ -687,7 +687,7 @@ fun BrewTrackerScreen(
                     onSaveShotProfile(updated, true)
                     editingProfile = null
                 },
-                onDelete = if (!profileToEdit.isBuiltIn && profileToEdit.id != 0L) {
+                onDelete = if (profileToEdit.id != 0L && shotProfiles.size > 1) {
                     {
                         onDeleteShotProfile(profileToEdit)
                         editingProfile = null
@@ -2692,6 +2692,26 @@ private fun ShotProfileEditorSheet(
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Text(if (isNew) "Add Profile" else "Save Changes")
+                }
+            }
+
+            if (onDelete != null) {
+                OutlinedButton(
+                    onClick = onDelete,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Delete Profile")
                 }
             }
 
