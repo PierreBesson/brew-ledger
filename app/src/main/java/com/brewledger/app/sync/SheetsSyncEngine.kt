@@ -303,8 +303,11 @@ class SheetsSyncEngine(
 
                     when {
                         localHash == remote.hash -> {
-                            if (local.lastSyncedAt == null || local.lastSyncedHash != localHash) {
-                                roomUpdates += local.copy(lastSyncedAt = now, lastSyncedHash = localHash)
+                            if (local.lastSyncedAt == null || local.lastSyncedHash != localHash || local.updatedAt > local.lastSyncedAt) {
+                                roomUpdates += local.copy(
+                                    lastSyncedAt = maxOf(now, local.updatedAt),
+                                    lastSyncedHash = localHash
+                                )
                             }
                         }
                         localChanged && !remoteChanged -> {
@@ -314,13 +317,16 @@ class SheetsSyncEngine(
                                 remote.rowIndex0Based,
                                 SyncRowMapper.toBeanSheetCells(local, rowNum1Based, zoneId)
                             )
-                            roomUpdates += local.copy(lastSyncedAt = now, lastSyncedHash = localHash)
+                            roomUpdates += local.copy(
+                                lastSyncedAt = maxOf(now, local.updatedAt),
+                                lastSyncedHash = localHash
+                            )
                             pushed++
                         }
                         !localChanged && remoteChanged -> {
                             roomUpdates += remote.entity.copy(
                                 id = local.id,
-                                lastSyncedAt = now,
+                                lastSyncedAt = maxOf(now, remote.entity.updatedAt),
                                 lastSyncedHash = remote.hash
                             )
                             pulled++
@@ -333,7 +339,10 @@ class SheetsSyncEngine(
                                 remote.rowIndex0Based,
                                 SyncRowMapper.toBeanSheetCells(local, rowNum1Based, zoneId)
                             )
-                            roomUpdates += local.copy(lastSyncedAt = now, lastSyncedHash = localHash)
+                            roomUpdates += local.copy(
+                                lastSyncedAt = maxOf(now, local.updatedAt),
+                                lastSyncedHash = localHash
+                            )
                             pushed++
                             conflicts++
                         }
@@ -355,7 +364,10 @@ class SheetsSyncEngine(
             }
             batchRequests += BrewWorkbookBuilder.buildAppendRowsRequest(sheetId, appendCellRows)
             beansToAppend.forEach { (bean, hash) ->
-                roomUpdates += bean.copy(lastSyncedAt = now, lastSyncedHash = hash)
+                roomUpdates += bean.copy(
+                    lastSyncedAt = maxOf(now, bean.updatedAt),
+                    lastSyncedHash = hash
+                )
             }
         }
 
@@ -462,7 +474,7 @@ class SheetsSyncEngine(
 
                 local == null && remote != null -> {
                     roomInserts += remote.entity.copy(
-                        lastSyncedAt = now,
+                        lastSyncedAt = maxOf(now, remote.entity.updatedAt),
                         lastSyncedHash = remote.hash
                     )
                     if (remote.hadBlankUuid) {
@@ -484,8 +496,11 @@ class SheetsSyncEngine(
 
                     when {
                         localHash == remote.hash -> {
-                            if (local.lastSyncedAt == null || local.lastSyncedHash != localHash) {
-                                roomUpdates += local.copy(lastSyncedAt = now, lastSyncedHash = localHash)
+                            if (local.lastSyncedAt == null || local.lastSyncedHash != localHash || local.updatedAt > local.lastSyncedAt) {
+                                roomUpdates += local.copy(
+                                    lastSyncedAt = maxOf(now, local.updatedAt),
+                                    lastSyncedHash = localHash
+                                )
                             }
                         }
                         localChanged && !remoteChanged -> {
@@ -496,13 +511,16 @@ class SheetsSyncEngine(
                                 remote.rowIndex0Based,
                                 SyncRowMapper.toBrewSheetCells(local, rowNum1Based, beanSyncId, zoneId)
                             )
-                            roomUpdates += local.copy(lastSyncedAt = now, lastSyncedHash = localHash)
+                            roomUpdates += local.copy(
+                                lastSyncedAt = maxOf(now, local.updatedAt),
+                                lastSyncedHash = localHash
+                            )
                             pushed++
                         }
                         !localChanged && remoteChanged -> {
                             roomUpdates += remote.entity.copy(
                                 id = local.id,
-                                lastSyncedAt = now,
+                                lastSyncedAt = maxOf(now, remote.entity.updatedAt),
                                 lastSyncedHash = remote.hash
                             )
                             pulled++
@@ -516,7 +534,10 @@ class SheetsSyncEngine(
                                 remote.rowIndex0Based,
                                 SyncRowMapper.toBrewSheetCells(local, rowNum1Based, beanSyncId, zoneId)
                             )
-                            roomUpdates += local.copy(lastSyncedAt = now, lastSyncedHash = localHash)
+                            roomUpdates += local.copy(
+                                lastSyncedAt = maxOf(now, local.updatedAt),
+                                lastSyncedHash = localHash
+                            )
                             pushed++
                             conflicts++
                         }
@@ -538,7 +559,10 @@ class SheetsSyncEngine(
             }
             batchRequests += BrewWorkbookBuilder.buildAppendRowsRequest(sheetId, appendCellRows)
             brewsToAppend.forEach { (brew, hash) ->
-                roomUpdates += brew.copy(lastSyncedAt = now, lastSyncedHash = hash)
+                roomUpdates += brew.copy(
+                    lastSyncedAt = maxOf(now, brew.updatedAt),
+                    lastSyncedHash = hash
+                )
             }
         }
 

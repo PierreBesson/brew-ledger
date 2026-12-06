@@ -374,7 +374,7 @@ fun LedgerHistoryScreen(
             },
             onSaveUpdated = { updated ->
                 onUpdateBrew(updated)
-                inspectedBrew = updated
+                inspectedBrew = null
             },
             onDelete = {
                 inspectedBrew = null

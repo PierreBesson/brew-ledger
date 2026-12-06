@@ -163,7 +163,7 @@ import com.brewledger.app.ui.theme.ExtractionUnderColor
 import com.brewledger.app.ui.theme.GoldStarColor
 import java.util.Locale
 
-private val PUCK_PREP_OPTIONS = listOf("WDT", "Hog")
+private val PUCK_PREP_OPTIONS = listOf("WDT", "Hog", "Cold Portafilter")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
