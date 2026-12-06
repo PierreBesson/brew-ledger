@@ -172,9 +172,21 @@ fun BaristaGuideScreen(
             }
         }
 
-        // Joachim's Official Filter V60 5-Pour Recipe Card
+        // Sensory Scale (1–5) Reference Card
         GuideReferenceCard(
-            eyebrow = "JOACHIM'S FILTER METHOD",
+            eyebrow = "SENSORY SCALE (1–5)",
+            title = "How to Score Your Cup",
+            rows = listOf(
+                "Sweetness" to "1–2: Chalky, hollow, or harsh • 3: Balanced caramel/cane • 4–5: Syrupy, ripe fruit, honey, lingering sweet finish",
+                "Clarity" to "1–2: Muddy, blended together • 3: 1–2 distinct notes • 4–5: Transparent & layered — clear florals, fruit, and finish",
+                "Acidity" to "1–2: Flat or muted • 3: Soft, rounded • 4–5: Vivid, juicy, sparkling (good acidity makes your mouth water; sour puckers)",
+                "Body" to "1–2: Tea-like, crisp, light • 3: Silky, juicy medium • 4–5: Creamy, syrupy, velvety heavy weight"
+            )
+        )
+
+        // Substance Filter V60 5-Pour Recipe Card
+        GuideReferenceCard(
+            eyebrow = "SUBSTANCE FILTER METHOD",
             title = "Substance V60 • 12g / 200g • 5 Pours",
             rows = listOf(
                 "Gear & Water" to "Hario V60 ceramic, CAFEC Abaca paper (rinse with 100g), 91°C water (2GH/1KH)",
@@ -193,16 +205,6 @@ fun BaristaGuideScreen(
                 "Puck Prep" to "Clean dry basket, palm tap distribution, Hog puck irrigator once in & out, then tamp",
                 "Resting" to "Rest 1 week after roasting for filter and 10+ days for espresso; freeze doses at peak",
                 "Tasting Ritual" to "Smell dry grounds, stir the cup well, and evaluate hot → warm → cold"
-            )
-        )
-
-        // Water & Milk Craft Card
-        GuideReferenceCard(
-            eyebrow = "WATER & MILK CRAFT",
-            title = "Ingredients Beyond the Bean",
-            rows = listOf(
-                "Balanced Water" to "2GH/1KH or 1GH/1KH (low alkalinity) preserves delicate acidity and terroir",
-                "Freeze-Distilled Milk" to "Concentrating fresh whole milk (never UHT) creates dessert-like natural sweetness"
             )
         )
 
