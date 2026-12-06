@@ -89,6 +89,9 @@ interface ShotProfileDao {
     @Update
     suspend fun update(profile: ShotProfileEntity)
 
+    @Query("UPDATE shot_profiles SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int)
+
     @Delete
     suspend fun delete(profile: ShotProfileEntity)
 }

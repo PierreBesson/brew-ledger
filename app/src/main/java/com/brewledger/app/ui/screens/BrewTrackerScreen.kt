@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -176,6 +185,7 @@ fun BrewTrackerScreen(
     onSelectShotProfile: (ShotProfileEntity) -> Unit,
     onSaveShotProfile: (ShotProfileEntity, Boolean) -> Unit,
     onDeleteShotProfile: (ShotProfileEntity) -> Unit,
+    onReorderShotProfiles: (List<Long>) -> Unit = {},
     onSelectPressureProfile: (PressureProfile) -> Unit,
     onSelectDrinkType: (DrinkType) -> Unit,
     onSelectMilkType: (MilkType) -> Unit,
@@ -589,65 +599,28 @@ fun BrewTrackerScreen(
             )
         } else {
             // === ESPRESSO MODE ===
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                shotProfiles.forEach { profile ->
-                    val isSelected = state.selectedProfileKey == profile.profileKey
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = {
-                            if (isSelected) {
-                                editingProfile = profile
-                            } else {
-                                onSelectShotProfile(profile)
-                            }
-                        },
-                        label = { Text(profile.name, style = MaterialTheme.typography.labelMedium) },
-                        trailingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Filled.Edit,
-                                    contentDescription = "Edit ${profile.name}",
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        } else {
-                            null
-                        }
+            DraggableShotProfileRow(
+                shotProfiles = shotProfiles,
+                selectedProfileKey = state.selectedProfileKey,
+                onSelect = onSelectShotProfile,
+                onEdit = { editingProfile = it },
+                onAddNew = {
+                    val currentRatio = BrewMath.ratio(state.doseGrams, state.yieldGrams)
+                        .takeIf { it > 0.5 } ?: 2.0
+                    editingProfile = ShotProfileEntity(
+                        name = "",
+                        description = "",
+                        defaultRatio = ((currentRatio * 10.0).toInt() / 10.0),
+                        defaultPreInfusionSec = state.preInfusionSeconds,
+                        targetMinSec = state.targetMinSec,
+                        targetMaxSec = state.targetMaxSec,
+                        defaultPressure = state.pressureProfile.name,
+                        isBuiltIn = false,
+                        sortOrder = shotProfiles.size + 10
                     )
-                }
-                FilterChip(
-                    selected = false,
-                    onClick = {
-                        val currentRatio = BrewMath.ratio(state.doseGrams, state.yieldGrams)
-                            .takeIf { it > 0.5 } ?: 2.0
-                        editingProfile = ShotProfileEntity(
-                            name = "",
-                            description = "",
-                            defaultRatio = ((currentRatio * 10.0).toInt() / 10.0),
-                            defaultPreInfusionSec = state.preInfusionSeconds,
-                            targetMinSec = state.targetMinSec,
-                            targetMaxSec = state.targetMaxSec,
-                            defaultPressure = state.pressureProfile.name,
-                            isBuiltIn = false,
-                            sortOrder = shotProfiles.size + 10
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = "Add custom profile",
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = { Text("New", style = MaterialTheme.typography.labelMedium) }
-                )
-            }
+                },
+                onReorder = onReorderShotProfiles
+            )
 
             if (meticulousConfig.isEnabled) {
                 MeticulousLiveStrip(
@@ -2507,6 +2480,146 @@ fun extractionColor(level: ExtractionLevel): Color = when (level) {
     ExtractionLevel.UNDER, ExtractionLevel.SLIGHTLY_UNDER -> ExtractionUnderColor
     ExtractionLevel.BALANCED -> ExtractionBalancedColor
     ExtractionLevel.SLIGHTLY_OVER, ExtractionLevel.OVER -> ExtractionOverColor
+}
+
+@Composable
+private fun DraggableShotProfileRow(
+    shotProfiles: List<ShotProfileEntity>,
+    selectedProfileKey: String,
+    onSelect: (ShotProfileEntity) -> Unit,
+    onEdit: (ShotProfileEntity) -> Unit,
+    onAddNew: () -> Unit,
+    onReorder: (List<Long>) -> Unit
+) {
+    val listState = rememberLazyListState()
+    val haptics = LocalHapticFeedback.current
+    var localProfiles by remember { mutableStateOf(shotProfiles) }
+    var draggingId by remember { mutableStateOf<Long?>(null) }
+    var dragOffsetX by remember { mutableStateOf(0f) }
+
+    LaunchedEffect(shotProfiles, draggingId) {
+        if (draggingId == null) {
+            localProfiles = shotProfiles
+        }
+    }
+
+    LazyRow(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items(localProfiles, key = { it.id }) { profile ->
+            val isSelected = selectedProfileKey == profile.profileKey
+            val isDragging = draggingId == profile.id
+
+            Box(
+                modifier = Modifier
+                    .zIndex(if (isDragging) 1f else 0f)
+                    .graphicsLayer {
+                        translationX = if (isDragging) dragOffsetX else 0f
+                        scaleX = if (isDragging) 1.06f else 1f
+                        scaleY = if (isDragging) 1.06f else 1f
+                        shadowElevation = if (isDragging) 10f else 0f
+                    }
+                    .pointerInput(profile.id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                draggingId = profile.id
+                                dragOffsetX = 0f
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragOffsetX += dragAmount.x
+                                val list = localProfiles
+                                val fromIdx = list.indexOfFirst { it.id == profile.id }
+                                if (fromIdx == -1) return@detectDragGesturesAfterLongPress
+                                val visible = listState.layoutInfo.visibleItemsInfo
+                                val currentItem = visible.firstOrNull { it.key == profile.id }
+                                    ?: return@detectDragGesturesAfterLongPress
+                                val draggedCenter = currentItem.offset + currentItem.size / 2f + dragOffsetX
+
+                                if (dragAmount.x > 0f && fromIdx + 1 < list.size) {
+                                    val nextKey = list[fromIdx + 1].id
+                                    val nextItem = visible.firstOrNull { it.key == nextKey }
+                                    if (nextItem != null && draggedCenter > nextItem.offset + nextItem.size / 2f) {
+                                        val mutable = list.toMutableList()
+                                        val moved = mutable.removeAt(fromIdx)
+                                        mutable.add(fromIdx + 1, moved)
+                                        localProfiles = mutable
+                                        dragOffsetX -= (nextItem.offset - currentItem.offset)
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                } else if (dragAmount.x < 0f && fromIdx - 1 >= 0) {
+                                    val prevKey = list[fromIdx - 1].id
+                                    val prevItem = visible.firstOrNull { it.key == prevKey }
+                                    if (prevItem != null && draggedCenter < prevItem.offset + prevItem.size / 2f) {
+                                        val mutable = list.toMutableList()
+                                        val moved = mutable.removeAt(fromIdx)
+                                        mutable.add(fromIdx - 1, moved)
+                                        localProfiles = mutable
+                                        dragOffsetX += (currentItem.offset - prevItem.offset)
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
+                            },
+                            onDragEnd = {
+                                val orderedIds = localProfiles.map { it.id }
+                                draggingId = null
+                                dragOffsetX = 0f
+                                onReorder(orderedIds)
+                            },
+                            onDragCancel = {
+                                localProfiles = shotProfiles
+                                draggingId = null
+                                dragOffsetX = 0f
+                            }
+                        )
+                    }
+            ) {
+                FilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        if (draggingId == null) {
+                            if (isSelected) {
+                                onEdit(profile)
+                            } else {
+                                onSelect(profile)
+                            }
+                        }
+                    },
+                    label = { Text(profile.name, style = MaterialTheme.typography.labelMedium) },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = "Edit ${profile.name}",
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                )
+            }
+        }
+
+        item(key = "add_new_profile") {
+            FilterChip(
+                selected = false,
+                onClick = onAddNew,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "Add custom profile",
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = { Text("New", style = MaterialTheme.typography.labelMedium) }
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

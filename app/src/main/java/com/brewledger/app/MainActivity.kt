@@ -781,6 +781,7 @@ fun BrewLedgerApp(
                     onSelectShotProfile = viewModel::selectShotProfile,
                     onSaveShotProfile = viewModel::saveShotProfile,
                     onDeleteShotProfile = viewModel::deleteShotProfile,
+                    onReorderShotProfiles = viewModel::reorderShotProfiles,
                     onSelectPressureProfile = viewModel::selectPressureProfile,
                     onSelectDrinkType = viewModel::selectDrinkType,
                     onSelectMilkType = viewModel::selectMilkType,

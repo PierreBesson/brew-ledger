@@ -103,10 +103,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
-private enum class HistoryViewMode {
-    LIST, TIMELINE
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LedgerHistoryScreen(
@@ -130,7 +126,6 @@ fun LedgerHistoryScreen(
 ) {
     val strings = LocalStrings.current
     var inspectedBrew by remember { mutableStateOf<BrewEntryEntity?>(null) }
-    var viewMode by rememberSaveable { mutableStateOf(HistoryViewMode.LIST) }
     var collapsedDays by remember { mutableStateOf(setOf<LocalDate>()) }
 
     val dialedInCount = allBrews.count { it.isDialedIn }
@@ -193,73 +188,21 @@ fun LedgerHistoryScreen(
             )
         }
 
-        // View Mode Switcher (List vs Timeline) + Method & Status Filters
+        // Method & Status Filters
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        LedgerMethodFilter.entries.forEach { method ->
-                            FilterChip(
-                                selected = uiState.methodFilter == method,
-                                onClick = { onMethodFilterChange(method) },
-                                label = { Text(strings.ledgerMethodLabel(method)) }
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.width(8.dp))
-
-                    // List / Timeline Segmented Switcher
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Row(modifier = Modifier.padding(2.dp)) {
-                            Surface(
-                                shape = RoundedCornerShape(11.dp),
-                                color = if (viewMode == HistoryViewMode.LIST) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .clickable { viewMode = HistoryViewMode.LIST }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ViewList,
-                                    contentDescription = "List view",
-                                    tint = if (viewMode == HistoryViewMode.LIST) MaterialTheme.colorScheme.onPrimary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                                        .size(18.dp)
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(11.dp),
-                                color = if (viewMode == HistoryViewMode.TIMELINE) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .clickable { viewMode = HistoryViewMode.TIMELINE }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Timeline,
-                                    contentDescription = "Timeline view",
-                                    tint = if (viewMode == HistoryViewMode.TIMELINE) MaterialTheme.colorScheme.onPrimary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                                        .size(18.dp)
-                                )
-                            }
-                        }
+                    LedgerMethodFilter.entries.forEach { method ->
+                        FilterChip(
+                            selected = uiState.methodFilter == method,
+                            onClick = { onMethodFilterChange(method) },
+                            label = { Text(strings.ledgerMethodLabel(method)) }
+                        )
                     }
                 }
 
@@ -379,21 +322,8 @@ fun LedgerHistoryScreen(
                     }
                 }
             }
-        } else if (viewMode == HistoryViewMode.LIST) {
-            items(filteredBrews, key = { it.id }) { brew ->
-                val deltas = previousShotById[brew.id]?.let { prev ->
-                    BrewMath.computeShotDeltas(brew, prev)
-                }.orEmpty()
-                BrewLedgerCard(
-                    brew = brew,
-                    deltas = deltas,
-                    onClick = { inspectedBrew = brew },
-                    onToggleFavorite = { onToggleFavorite(brew) },
-                    onToggleDialedIn = { onToggleDialedIn(brew) }
-                )
-            }
         } else {
-            // === TIMELINE VIEW (with foldable days) ===
+            // === UNIFIED TIMELINE VIEW (with foldable days & full brew cards) ===
             groupedByDay.forEach { (date, dayBrews) ->
                 val isCollapsed = date in collapsedDays
                 item(key = "day-$date") {
@@ -520,10 +450,6 @@ private fun TimelineBrewRow(
     onToggleFavorite: () -> Unit,
     onToggleDialedIn: () -> Unit
 ) {
-    val mode = BrewMode.fromNameOrDefault(brew.brewMethod)
-    val isFilter = mode == BrewMode.FILTER
-    val extraction = ExtractionLevel.fromNameOrDefault(brew.extractionLevel)
-    val extractionTint = extractionColor(extraction)
     val nodeColor = when {
         brew.isDialedIn -> DialedInGreen
         brew.isFavorite -> GoldStarColor
@@ -537,148 +463,59 @@ private fun TimelineBrewRow(
             .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.Top
     ) {
-        // Left Time + Vertical Timeline Rail
+        // Compact Left Time + Vertical Timeline Rail
         Column(
             modifier = Modifier
-                .width(54.dp)
+                .width(36.dp)
                 .fillMaxHeight(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = formatTimeOnly(brew.createdAt),
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    fontFeatureSettings = "tnum"
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
             )
             Box(
                 modifier = Modifier
-                    .width(2.dp)
-                    .height(if (isFirst) 0.dp else 8.dp)
+                    .width(1.5.dp)
+                    .height(if (isFirst) 0.dp else 6.dp)
                     .background(railColor)
             )
             Box(
                 modifier = Modifier
-                    .size(12.dp)
+                    .size(8.dp)
                     .clip(CircleShape)
                     .background(nodeColor)
             )
             if (!isLast) {
                 Box(
                     modifier = Modifier
-                        .width(2.dp)
+                        .width(1.5.dp)
                         .weight(1f)
                         .background(railColor)
                 )
             }
         }
 
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(4.dp))
 
-        // Right Compact Timeline Card
-        Card(
+        BrewLedgerCard(
+            brew = brew,
+            deltas = deltas,
+            showTimestamp = false,
             onClick = onClick,
+            onToggleFavorite = onToggleFavorite,
+            onToggleDialedIn = onToggleDialedIn,
             modifier = Modifier
                 .weight(1f)
-                .padding(bottom = 8.dp),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-            border = BorderStroke(
-                width = if (brew.isDialedIn) 1.5.dp else 1.dp,
-                color = if (brew.isDialedIn) DialedInGreen.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant
-            )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (isFilter) Icons.Filled.FilterAlt else PortafilterIcon,
-                        contentDescription = mode.label,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = com.brewledger.app.ui.i18n.BeanLocalizer.localizeCoffeeName(
-                            brew.coffeeNameSnapshot,
-                            LocalStrings.current.language
-                        ),
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onToggleFavorite, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            imageVector = if (brew.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                            contentDescription = "Favorite",
-                            tint = if (brew.isFavorite) GoldStarColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    IconButton(onClick = onToggleDialedIn, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            imageVector = if (brew.isDialedIn) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                            contentDescription = "Dialed In",
-                            tint = if (brew.isDialedIn) DialedInGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-
-                val timeStr = if (isFilter) BrewMath.formatMinSec(brew.timeSeconds) else BrewMath.formatSeconds(brew.timeSeconds)
-                Text(
-                    text = "Grind ${brew.grindSize} • ${BrewMath.formatGrams(brew.doseGrams)} → ${BrewMath.formatGrams(brew.yieldGrams)} • $timeStr • ${BrewMath.formatTemp(brew.temperatureCelsius)}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SmallBadge(
-                        text = BrewMath.formatRatio(brew.doseGrams, brew.yieldGrams),
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    SmallBadge(
-                        text = extraction.shortLabel,
-                        containerColor = extractionTint.copy(alpha = 0.16f),
-                        contentColor = extractionTint
-                    )
-                    deltas.forEach { delta ->
-                        SmallBadge(
-                            text = delta,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-
-                if (brew.tastingNotes.isNotBlank()) {
-                    Text(
-                        text = "“${brew.tastingNotes}”",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontStyle = FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+                .padding(bottom = 8.dp)
+        )
     }
 }
 
@@ -718,7 +555,9 @@ private fun BrewLedgerCard(
     deltas: List<String>,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onToggleDialedIn: () -> Unit
+    onToggleDialedIn: () -> Unit,
+    showTimestamp: Boolean = true,
+    modifier: Modifier = Modifier
 ) {
     val extraction = ExtractionLevel.fromNameOrDefault(brew.extractionLevel)
     val extractionTint = extractionColor(extraction)
@@ -730,6 +569,7 @@ private fun BrewLedgerCard(
 
     Card(
         onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -788,15 +628,19 @@ private fun BrewLedgerCard(
                                 add(if (milk != MilkType.NONE) "${drink.label} (${milk.label})" else drink.label)
                             }
                         }
-                        add(formatLedgerTimestamp(brew.createdAt))
+                        if (showTimestamp) {
+                            add(formatLedgerTimestamp(brew.createdAt))
+                        }
                     }.joinToString(" • ")
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (meta.isNotBlank()) {
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onToggleFavorite,
@@ -1201,50 +1045,102 @@ private fun BrewDetailSheet(
                 }
             }
 
-            OutlinedTextField(
-                value = editedCoffeeName,
-                onValueChange = {
-                    editedCoffeeName = it
-                    val matchedBean = beans.firstOrNull { b -> b.name.equals(it.trim(), ignoreCase = true) }
-                    editedBeanId = matchedBean?.id
-                    if (matchedBean != null) {
-                        editedRoaster = matchedBean.roaster
+            var showBeanSuggestions by remember(brew.id) { mutableStateOf(false) }
+            val matchingShelfBeans = remember(beans, editedCoffeeName, strings.language) {
+                val q = editedCoffeeName.trim().lowercase(Locale.ROOT)
+                if (q.isEmpty()) {
+                    beans
+                } else {
+                    beans.filter { bean ->
+                        val localized = com.brewledger.app.ui.i18n.BeanLocalizer.localize(bean, strings.language)
+                        val searchable = com.brewledger.app.ui.i18n.BeanLocalizer.allSearchableTextFor(bean.name)
+                            .lowercase(Locale.ROOT)
+                        searchable.contains(q) ||
+                            localized.name.lowercase(Locale.ROOT).contains(q) ||
+                            localized.roaster.lowercase(Locale.ROOT).contains(q) ||
+                            localized.origin.lowercase(Locale.ROOT).contains(q) ||
+                            bean.roaster.lowercase(Locale.ROOT).contains(q) ||
+                            bean.origin.lowercase(Locale.ROOT).contains(q)
                     }
-                },
-                label = { Text(strings.coffeeNameLabel) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+                }
+            }
 
-            if (beans.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    beans.forEach { bean ->
-                        val isSelected = editedBeanId == bean.id ||
-                            editedCoffeeName.trim().equals(bean.name, ignoreCase = true)
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                editedCoffeeName = bean.name
-                                editedBeanId = bean.id
-                                editedRoaster = bean.roaster
-                            },
-                            label = {
-                                Text(
-                                    text = com.brewledger.app.ui.i18n.BeanLocalizer.localizeCoffeeName(
-                                        bean.name,
-                                        strings.language
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = editedCoffeeName,
+                    onValueChange = {
+                        editedCoffeeName = it
+                        showBeanSuggestions = true
+                        val matchedBean = beans.firstOrNull { b -> b.name.equals(it.trim(), ignoreCase = true) }
+                        editedBeanId = matchedBean?.id
+                        if (matchedBean != null) {
+                            editedRoaster = matchedBean.roaster
+                        }
+                    },
+                    label = { Text(strings.coffeeNameLabel) },
+                    trailingIcon = {
+                        if (beans.isNotEmpty()) {
+                            IconButton(onClick = { showBeanSuggestions = !showBeanSuggestions }) {
+                                Icon(
+                                    imageVector = if (showBeanSuggestions) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = null
                                 )
                             }
-                        )
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (showBeanSuggestions && matchingShelfBeans.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            matchingShelfBeans.take(6).forEachIndexed { idx, bean ->
+                                val localized = com.brewledger.app.ui.i18n.BeanLocalizer.localize(bean, strings.language)
+                                val sub = listOf(localized.roaster, localized.origin)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" • ")
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            editedCoffeeName = bean.name
+                                            editedBeanId = bean.id
+                                            editedRoaster = bean.roaster
+                                            showBeanSuggestions = false
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = localized.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (sub.isNotBlank()) {
+                                        Text(
+                                            text = sub,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                if (idx < matchingShelfBeans.take(6).lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

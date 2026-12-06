@@ -60,6 +60,12 @@ class BrewRepository(
         shotProfileDao.delete(profile)
     }
 
+    suspend fun reorderShotProfiles(orderedIds: List<Long>) {
+        orderedIds.forEachIndexed { index, id ->
+            shotProfileDao.updateSortOrder(id, index)
+        }
+    }
+
     suspend fun saveBean(bean: CoffeeBeanEntity): Long {
         val now = System.currentTimeMillis()
         val id = if (bean.id == 0L) {

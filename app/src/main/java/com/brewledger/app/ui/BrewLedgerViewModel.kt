@@ -529,6 +529,12 @@ class BrewLedgerViewModel(
         }
     }
 
+    fun reorderShotProfiles(orderedIds: List<Long>) {
+        viewModelScope.launch {
+            repository.reorderShotProfiles(orderedIds)
+        }
+    }
+
     fun selectPressureProfile(profile: PressureProfile) {
         _activeBrew.update { it.copy(pressureProfile = profile) }
     }
