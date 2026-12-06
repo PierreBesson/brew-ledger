@@ -7,6 +7,7 @@ import com.brewledger.app.data.BeanStorageState
 import com.brewledger.app.data.BrewEntryEntity
 import com.brewledger.app.data.BrewMath
 import com.brewledger.app.data.BrewMode
+import com.brewledger.app.data.BrewModeStore
 import com.brewledger.app.data.BrewRepository
 import com.brewledger.app.data.CoffeeBeanEntity
 import com.brewledger.app.data.DrinkType
@@ -137,8 +138,27 @@ class BrewLedgerViewModel(
     private val meticulousConfigStore: MeticulousConfigStore? = null,
     private val meticulousApiClient: MeticulousApiClient = MeticulousApiClient(),
     private val meticulousDiscovery: MeticulousNsdDiscovery? = null,
-    private val meticulousMonitor: MeticulousLiveMonitor? = null
+    private val meticulousMonitor: MeticulousLiveMonitor? = null,
+    private val brewModeStore: BrewModeStore? = null
 ) : ViewModel() {
+
+    private fun defaultActiveBrewStateFor(mode: BrewMode): ActiveBrewState =
+        if (mode == BrewMode.FILTER) {
+            ActiveBrewState(
+                brewMode = BrewMode.FILTER,
+                grindSize = "19.0",
+                doseGrams = 12.0,
+                yieldGrams = 200.0,
+                temperatureCelsius = 91.0,
+                pourCount = 5,
+                timeSeconds = 190.0,
+                filterDripper = FilterDripper.HARIO_V60_01,
+                filterPaper = FilterPaper.CAFEC_ABACA,
+                loadedFromLabel = "V60 preset • 12g / 200g • 5 pours"
+            )
+        } else {
+            ActiveBrewState()
+        }
 
     val activeBeans: StateFlow<List<CoffeeBeanEntity>> = repository.activeBeans
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -185,7 +205,9 @@ class BrewLedgerViewModel(
     val pendingSyncCount: StateFlow<Int> = repository.pendingSyncCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    private val _activeBrew = MutableStateFlow(ActiveBrewState())
+    private val _activeBrew = MutableStateFlow(
+        defaultActiveBrewStateFor(brewModeStore?.load() ?: BrewMode.ESPRESSO)
+    )
     val activeBrew: StateFlow<ActiveBrewState> = _activeBrew.asStateFlow()
 
     private val _ledgerState = MutableStateFlow(LedgerUiState())
@@ -266,6 +288,7 @@ class BrewLedgerViewModel(
 
     fun setBrewMode(mode: BrewMode) {
         if (_activeBrew.value.brewMode == mode) return
+        brewModeStore?.save(mode)
         stopTimerInternal(resetElapsed = true)
         if (mode == BrewMode.FILTER) {
             // Joachim Morceau's Substance Café V60 defaults: 12g / 200g / 91°C / 5 pours / 3:00-3:15
@@ -395,6 +418,7 @@ class BrewLedgerViewModel(
             .filter { it.isNotEmpty() }
             .toSet()
         val entryMode = BrewMode.fromNameOrDefault(entry.brewMethod)
+        brewModeStore?.save(entryMode)
         _activeBrew.update {
             it.copy(
                 brewStep = BrewStep.EXTRACTION,
@@ -1434,7 +1458,8 @@ class BrewLedgerViewModel(
         private val meticulousConfigStore: MeticulousConfigStore? = null,
         private val meticulousApiClient: MeticulousApiClient = MeticulousApiClient(),
         private val meticulousDiscovery: MeticulousNsdDiscovery? = null,
-        private val meticulousMonitor: MeticulousLiveMonitor? = null
+        private val meticulousMonitor: MeticulousLiveMonitor? = null,
+        private val brewModeStore: BrewModeStore? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1446,7 +1471,8 @@ class BrewLedgerViewModel(
                 meticulousConfigStore = meticulousConfigStore,
                 meticulousApiClient = meticulousApiClient,
                 meticulousDiscovery = meticulousDiscovery,
-                meticulousMonitor = meticulousMonitor
+                meticulousMonitor = meticulousMonitor,
+                brewModeStore = brewModeStore
             ) as T
         }
     }

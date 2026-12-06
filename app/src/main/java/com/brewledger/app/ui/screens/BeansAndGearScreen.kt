@@ -75,6 +75,7 @@ import com.brewledger.app.data.SavedPourStep
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WifiFind
@@ -84,6 +85,8 @@ import com.brewledger.app.meticulous.DiscoveredMachine
 import com.brewledger.app.meticulous.MeticulousConfigState
 import com.brewledger.app.meticulous.MeticulousConnectionStatus
 import com.brewledger.app.meticulous.MeticulousLiveState
+import com.brewledger.app.ui.components.FlavorTagIcon
+import com.brewledger.app.ui.components.ProcessTagIcon
 import com.brewledger.app.ui.i18n.BeanLocalizer
 import com.brewledger.app.ui.i18n.LocalStrings
 import com.brewledger.app.ui.i18n.roastLevelLabel
@@ -157,8 +160,60 @@ fun BeansAndGearScreen(
         mutableStateOf(equipment?.otherAccessories.orEmpty())
     }
 
-    val customBeans = remember(beans) { beans.filter { !it.isSubstanceCatalog } }
-    val substanceBeans = remember(beans) { beans.filter { it.isSubstanceCatalog } }
+    var beanSearchQuery by remember { mutableStateOf("") }
+    var selectedProcessFilter by remember { mutableStateOf<String?>(null) }
+    var selectedFlavorFilter by remember { mutableStateOf<String?>(null) }
+    var dialedInOnly by remember { mutableStateOf(false) }
+
+    val dialedInBeanIds = remember(brews) {
+        brews.filter { it.isDialedIn }.mapNotNull { it.coffeeBeanId }.toSet()
+    }
+
+    val availableProcesses = remember(beans, strings.language) {
+        val present = beans.map { BeanLocalizer.localize(it, strings.language).processCategory }.toSet()
+        listOf("washed", "natural", "hybrid", "honey").filter { it in present }
+    }
+    val availableFlavors = remember(beans, strings.language) {
+        val present = beans.map { BeanLocalizer.localize(it, strings.language).flavorProfile }.toSet()
+        listOf("floral", "fruity", "chocolate").filter { it in present }
+    }
+
+    val filteredBeans = remember(
+        beans,
+        beanSearchQuery,
+        selectedProcessFilter,
+        selectedFlavorFilter,
+        dialedInOnly,
+        dialedInBeanIds,
+        strings.language
+    ) {
+        val q = beanSearchQuery.trim().lowercase(Locale.ROOT)
+        beans.filter { bean ->
+            val localized = BeanLocalizer.localize(bean, strings.language)
+            val matchesProcess = selectedProcessFilter == null || localized.processCategory == selectedProcessFilter
+            val matchesFlavor = selectedFlavorFilter == null || localized.flavorProfile == selectedFlavorFilter
+            val matchesDialedIn = !dialedInOnly || bean.id in dialedInBeanIds
+            val matchesQuery = q.isEmpty() ||
+                BeanLocalizer.allSearchableTextFor(bean.name).lowercase(Locale.ROOT).contains(q) ||
+                localized.name.lowercase(Locale.ROOT).contains(q) ||
+                localized.roaster.lowercase(Locale.ROOT).contains(q) ||
+                localized.origin.lowercase(Locale.ROOT).contains(q) ||
+                localized.process.lowercase(Locale.ROOT).contains(q) ||
+                localized.variety.lowercase(Locale.ROOT).contains(q) ||
+                localized.tastingNotes.lowercase(Locale.ROOT).contains(q) ||
+                bean.roaster.lowercase(Locale.ROOT).contains(q) ||
+                bean.origin.lowercase(Locale.ROOT).contains(q) ||
+                bean.tastingNotes.lowercase(Locale.ROOT).contains(q)
+            matchesProcess && matchesFlavor && matchesDialedIn && matchesQuery
+        }
+    }
+
+    val customBeans = remember(filteredBeans) { filteredBeans.filter { !it.isSubstanceCatalog } }
+    val substanceBeans = remember(filteredBeans) { filteredBeans.filter { it.isSubstanceCatalog } }
+    val hasActiveBeanFilter = beanSearchQuery.isNotBlank() ||
+        selectedProcessFilter != null ||
+        selectedFlavorFilter != null ||
+        dialedInOnly
 
     LaunchedEffect(scrollToPourScheduleTrigger) {
         if (scrollToPourScheduleTrigger > 0) {
@@ -207,6 +262,126 @@ fun BeansAndGearScreen(
             }
         }
 
+        // Top Search & Filter Controls
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = beanSearchQuery,
+                    onValueChange = { beanSearchQuery = it },
+                    placeholder = { Text(strings.searchBeansPlaceholder) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = if (beanSearchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { beanSearchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = strings.clearFiltersCta)
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = selectedProcessFilter == null && selectedFlavorFilter == null && !dialedInOnly,
+                        onClick = {
+                            selectedProcessFilter = null
+                            selectedFlavorFilter = null
+                            dialedInOnly = false
+                        },
+                        label = { Text(strings.filterAllMethods) }
+                    )
+
+                    if (dialedInBeanIds.isNotEmpty()) {
+                        FilterChip(
+                            selected = dialedInOnly,
+                            onClick = { dialedInOnly = !dialedInOnly },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            label = { Text(strings.dialedInLabel) }
+                        )
+                    }
+
+                    availableProcesses.forEach { proc ->
+                        val label = BeanLocalizer.processCategoryLabel(proc, strings.language)
+                        if (label.isNotBlank()) {
+                            FilterChip(
+                                selected = selectedProcessFilter == proc,
+                                onClick = {
+                                    selectedProcessFilter = if (selectedProcessFilter == proc) null else proc
+                                },
+                                leadingIcon = { ProcessTagIcon(proc, size = 14.dp) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+
+                    availableFlavors.forEach { flavor ->
+                        val label = BeanLocalizer.flavorProfileLabel(flavor, strings.language)
+                        if (label.isNotBlank()) {
+                            FilterChip(
+                                selected = selectedFlavorFilter == flavor,
+                                onClick = {
+                                    selectedFlavorFilter = if (selectedFlavorFilter == flavor) null else flavor
+                                },
+                                leadingIcon = { FlavorTagIcon(flavor, size = 14.dp) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (hasActiveBeanFilter && customBeans.isEmpty() && substanceBeans.isEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = strings.noMatchingBeansTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                beanSearchQuery = ""
+                                selectedProcessFilter = null
+                                selectedFlavorFilter = null
+                                dialedInOnly = false
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(strings.clearFiltersCta)
+                        }
+                    }
+                }
+            }
+        }
+
         if (customBeans.isNotEmpty()) {
             items(customBeans, key = { it.id }) { bean ->
                 val beanBrews = brews.filter { it.coffeeBeanId == bean.id }
@@ -233,17 +408,11 @@ fun BeansAndGearScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = strings.substanceCoffeesTitle,
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        Text(
-                            text = "substancecafe.com",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = strings.substanceCoffeesTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f)
+                    )
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer

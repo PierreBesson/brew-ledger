@@ -152,7 +152,8 @@ class MainActivity : ComponentActivity() {
                             meticulousConfigStore = app.meticulousPreferences,
                             meticulousApiClient = app.meticulousApiClient,
                             meticulousDiscovery = app.meticulousNsdDiscovery,
-                            meticulousMonitor = app.meticulousLiveMonitor
+                            meticulousMonitor = app.meticulousLiveMonitor,
+                            brewModeStore = app.brewModePreferences
                         )
                     )
                     BrewLedgerApp(

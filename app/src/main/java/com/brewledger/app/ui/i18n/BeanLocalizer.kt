@@ -131,6 +131,31 @@ object BeanLocalizer {
             else -> ""
         }
 
+    fun processCategoryLabel(processCategory: String, language: AppLanguage): String =
+        when (processCategory.lowercase(Locale.ROOT)) {
+            "washed" -> when (language) {
+                AppLanguage.CHINESE -> "水洗"
+                AppLanguage.FRENCH -> "Lavé"
+                AppLanguage.ENGLISH -> "Washed"
+            }
+            "natural" -> when (language) {
+                AppLanguage.CHINESE -> "日晒"
+                AppLanguage.FRENCH -> "Nature"
+                AppLanguage.ENGLISH -> "Natural"
+            }
+            "hybrid" -> when (language) {
+                AppLanguage.CHINESE -> "混合处理"
+                AppLanguage.FRENCH -> "Hybride"
+                AppLanguage.ENGLISH -> "Hybrid"
+            }
+            "honey" -> when (language) {
+                AppLanguage.CHINESE -> "蜜处理"
+                AppLanguage.FRENCH -> "Honey"
+                AppLanguage.ENGLISH -> "Honey"
+            }
+            else -> ""
+        }
+
     fun inferProcessCategory(process: String, name: String = ""): String {
         val text = "$process $name".lowercase(Locale.ROOT)
         return when {
