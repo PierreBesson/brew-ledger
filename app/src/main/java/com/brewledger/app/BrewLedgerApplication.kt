@@ -9,6 +9,7 @@ import com.brewledger.app.sync.GoogleSheetsApiClient
 import com.brewledger.app.sync.SecureSyncPreferences
 import com.brewledger.app.alerts.AlertPreferences
 import com.brewledger.app.alerts.BrewAlertEngine
+import com.brewledger.app.data.NextDialInPreferences
 import com.brewledger.app.data.PourSchedulePreferences
 import com.brewledger.app.sync.SheetsSyncEngine
 import com.brewledger.app.sync.SyncScheduler
@@ -35,6 +36,10 @@ class BrewLedgerApplication : Application() {
 
     val pourSchedulePreferences: PourSchedulePreferences by lazy {
         PourSchedulePreferences(this)
+    }
+
+    val nextDialInPreferences: NextDialInPreferences by lazy {
+        NextDialInPreferences(this)
     }
 
     val updateManager: AppUpdateManager by lazy {

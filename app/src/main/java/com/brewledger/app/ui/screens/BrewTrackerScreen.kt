@@ -109,23 +109,29 @@ import androidx.compose.ui.unit.sp
 import com.brewledger.app.alerts.AlertSettings
 import com.brewledger.app.alerts.BrewAlertEngine
 import com.brewledger.app.alerts.BrewTimerAlertTracker
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import com.brewledger.app.data.BeanStorageState
 import com.brewledger.app.data.BrewAdvisor
 import com.brewledger.app.data.BrewMath
 import com.brewledger.app.data.BrewMode
 import com.brewledger.app.data.CoffeeBeanEntity
+import com.brewledger.app.data.DialInGuideData
 import com.brewledger.app.data.DrinkType
 import com.brewledger.app.data.ExtractionLevel
 import com.brewledger.app.data.FilterDripper
 import com.brewledger.app.data.FilterPaper
 import com.brewledger.app.data.MilkType
+import com.brewledger.app.data.NextDialInTip
 import com.brewledger.app.data.PourSchedulePreferences
 import com.brewledger.app.data.PourStep
 import com.brewledger.app.data.PressureProfile
 import com.brewledger.app.data.SavedPourStep
+import com.brewledger.app.data.SensoryDimension
 import com.brewledger.app.data.ShotProfileEntity
 import com.brewledger.app.data.ShotStyle
 import com.brewledger.app.data.SuggestedTweak
+import com.brewledger.app.data.TasteDiagnosis
 import com.brewledger.app.ui.ActiveBrewState
 import com.brewledger.app.ui.BrewStep
 import com.brewledger.app.ui.TimerPhase
@@ -154,6 +160,10 @@ fun BrewTrackerScreen(
     alertSettings: AlertSettings,
     onUpdateAlertSettings: (AlertSettings) -> Unit,
     customPourSchedule: List<SavedPourStep>?,
+    nextDialInTip: NextDialInTip?,
+    onApplyNextDialInTip: (NextDialInTip) -> Unit,
+    onDismissNextDialInTip: () -> Unit,
+    onSaveNextDialInTip: (NextDialInTip?) -> Unit,
     onNavigateToPourSchedule: () -> Unit,
     onSelectBean: (CoffeeBeanEntity) -> Unit,
     onNavigateToBeans: () -> Unit,
@@ -505,6 +515,65 @@ fun BrewTrackerScreen(
                             color = MaterialTheme.colorScheme.secondary,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                }
+            }
+        }
+
+        // Next-Brew Dial-In Recommendation Banner (Closed-Loop from previous evaluation)
+        AnimatedVisibility(visible = nextDialInTip != null) {
+            nextDialInTip?.let { tip ->
+                val diag = TasteDiagnosis.fromKey(tip.diagnosisKey)
+                val diagTitle = DialInGuideData.diagnosisTitle(diag, strings.language)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "💡 ${strings.lastDiagnosisPrefix}: $diagTitle",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            if (tip.summaryText.isNotBlank()) {
+                                Text(
+                                    text = tip.summaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = { onApplyNextDialInTip(tip) },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = strings.applyTipCta,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismissNextDialInTip,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = strings.dismissLabel,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1018,7 +1087,40 @@ fun BrewTrackerScreen(
             }
         }
 
-        // Extraction Balance Selector
+        // Instant Taste Diagnosis & Mode-Specific Prescription Card (shared DialInGuideData)
+        val selectedDiagnosis = TasteDiagnosis.fromExtraction(state.extractionLevel)
+        var saveNextBrewReminder by remember(state.brewStep, selectedDiagnosis) {
+            mutableStateOf(selectedDiagnosis != TasteDiagnosis.BALANCED)
+        }
+        val activePrescription = remember(selectedDiagnosis, state.brewMode, strings.language) {
+            DialInGuideData.prescription(selectedDiagnosis, state.brewMode, strings.language)
+        }
+        val computedNextTip = remember(
+            state.selectedBeanId,
+            state.brewMode,
+            selectedDiagnosis,
+            state.grindSize,
+            state.temperatureCelsius,
+            state.doseGrams,
+            state.yieldGrams,
+            state.preInfusionSeconds,
+            strings.language
+        ) {
+            state.selectedBeanId?.let { beanId ->
+                DialInGuideData.computeNextDialInTip(
+                    beanId = beanId,
+                    mode = state.brewMode,
+                    diagnosis = selectedDiagnosis,
+                    grindSize = state.grindSize,
+                    temperatureCelsius = state.temperatureCelsius,
+                    doseGrams = state.doseGrams,
+                    yieldGrams = state.yieldGrams,
+                    preInfusionSeconds = state.preInfusionSeconds,
+                    lang = strings.language
+                )
+            }
+        }
+
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(
@@ -1043,30 +1145,32 @@ fun BrewTrackerScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = strings.extractionLabel(state.extractionLevel),
+                        text = activePrescription.title,
                         style = MaterialTheme.typography.labelMedium,
                         color = extractionColor(state.extractionLevel),
                         fontWeight = FontWeight.SemiBold
                     )
                 }
 
+                // 5 Single-Select Symptom Chips
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    ExtractionLevel.entries.forEach { level ->
-                        val selected = state.extractionLevel == level
-                        val accent = extractionColor(level)
+                    TasteDiagnosis.entries.forEach { diag ->
+                        val selected = selectedDiagnosis == diag
+                        val accent = extractionColor(diag.mappedExtraction)
                         val bgColor by animateColorAsState(
                             targetValue = if (selected) accent.copy(alpha = 0.2f)
                             else MaterialTheme.colorScheme.surfaceContainer,
-                            label = "extractionBg"
+                            label = "diagnosisBg"
                         )
                         Surface(
                             modifier = Modifier
-                                .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { onSelectExtraction(level) },
+                                .clickable { onSelectExtraction(diag.mappedExtraction) },
                             shape = RoundedCornerShape(12.dp),
                             color = bgColor,
                             border = BorderStroke(
@@ -1075,58 +1179,80 @@ fun BrewTrackerScreen(
                             )
                         ) {
                             Text(
-                                text = strings.extractionShortLabel(level),
+                                text = DialInGuideData.diagnosisTitle(diag, strings.language),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                textAlign = TextAlign.Center,
                                 maxLines = 1,
-                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
+                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 10.dp)
                             )
                         }
                     }
                 }
 
-                val recommendation = BrewAdvisor.advise(
-                    mode = state.brewMode,
-                    level = state.extractionLevel,
-                    timeSeconds = state.timeSeconds,
-                    targetMinSec = state.targetMinSec,
-                    targetMaxSec = state.targetMaxSec,
-                    doseGrams = state.doseGrams,
-                    yieldGrams = state.yieldGrams,
-                    temperatureCelsius = state.temperatureCelsius,
-                    pourCount = state.pourCount,
-                    grindSize = state.grindSize
-                )
-
-                Text(
-                    text = recommendation.advice,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                val tweak = recommendation.action
-                val tweakLabel = recommendation.actionLabel
-                if (tweak != null && tweakLabel != null) {
-                    AssistChip(
-                        onClick = { onApplySuggestedTweak(tweak, tweakLabel) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.AutoFixHigh,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = "${strings.applyNextBrew}: $tweakLabel",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                // Mode-Specific Substance Café Prescription Card
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selectedDiagnosis == TasteDiagnosis.BALANCED) {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (selectedDiagnosis == TasteDiagnosis.BALANCED) MaterialTheme.colorScheme.outlineVariant
+                        else MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
                     )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = activePrescription.symptom,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (selectedDiagnosis != TasteDiagnosis.BALANCED) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            activePrescription.steps.forEach { step ->
+                                Text(
+                                    text = step,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (computedNextTip != null && computedNextTip.summaryText.isNotBlank()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Text(
+                                    text = "→ ${computedNextTip.summaryText}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { saveNextBrewReminder = !saveNextBrewReminder },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = saveNextBrewReminder,
+                                        onCheckedChange = { saveNextBrewReminder = it }
+                                    )
+                                    Text(
+                                        text = strings.saveNextBrewReminderLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1139,48 +1265,79 @@ fun BrewTrackerScreen(
             onToggleDialedIn = onToggleDialedIn
         )
 
-        // Quick Notes Input with Speech-to-Text Mic
-        OutlinedTextField(
-            value = state.tastingNotes,
-            onValueChange = onUpdateNotes,
-            label = { Text(strings.notesSectionTitle) },
-            placeholder = { Text(strings.notesPlaceholder) },
-            trailingIcon = {
-                IconButton(
-                    onClick = {
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(
-                                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+        // Notes Input with Quick-Insert Temperature Tags + Speech-to-Text Mic
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    strings.quickTagHot,
+                    strings.quickTagWarm,
+                    strings.quickTagCool
+                ).forEach { tag ->
+                    AssistChip(
+                        onClick = {
+                            val prefix = if (state.tastingNotes.isBlank()) "" else "${state.tastingNotes.trimEnd()}\n"
+                            onUpdateNotes("$prefix[$tag] ")
+                        },
+                        label = {
+                            Text(
+                                text = "+ $tag",
+                                style = MaterialTheme.typography.labelSmall
                             )
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, strings.speakNotesContentDesc)
                         }
-                        try {
-                            speechLauncher.launch(intent)
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(
-                                context,
-                                "Speech recognition not available on this device",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Mic,
-                        contentDescription = strings.speakNotesContentDesc,
-                        tint = MaterialTheme.colorScheme.secondary
                     )
                 }
-            },
-            minLines = 2,
-            maxLines = 4,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
+            }
+            OutlinedTextField(
+                value = state.tastingNotes,
+                onValueChange = onUpdateNotes,
+                label = { Text(strings.notesSectionTitle) },
+                placeholder = { Text(strings.notesPlaceholder) },
+                trailingIcon = {
+                    IconButton(
+                        onClick = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(
+                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                                )
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, strings.speakNotesContentDesc)
+                            }
+                            try {
+                                speechLauncher.launch(intent)
+                            } catch (_: ActivityNotFoundException) {
+                                Toast.makeText(
+                                    context,
+                                    "Speech recognition not available on this device",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Mic,
+                            contentDescription = strings.speakNotesContentDesc,
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                },
+                minLines = 2,
+                maxLines = 4,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
 
-        // Folded-by-default Card 1: Sensory & Cooling
+        // Folded-by-default Card 1: Sensory & Cooling (with live overall average + inline rubric hints)
+        val overallAvg = DialInGuideData.averageSensoryScore(
+            state.sweetness,
+            state.clarity,
+            state.acidity,
+            state.body
+        )
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(
@@ -1202,12 +1359,36 @@ fun BrewTrackerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = strings.sensoryOptionalHeader,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = strings.sensoryOptionalHeader,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (overallAvg != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = GoldStarColor.copy(alpha = 0.18f)
+                                ) {
+                                    Text(
+                                        text = String.format(
+                                            Locale.US,
+                                            "★ %s %.1f/5",
+                                            strings.overallScorePrefix,
+                                            overallAvg
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GoldStarColor,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = "${strings.sweetnessLabel} • ${strings.clarityLabel} • ${strings.acidityLabel} • ${strings.bodyLabel}",
                             style = MaterialTheme.typography.bodySmall,
@@ -1224,10 +1405,30 @@ fun BrewTrackerScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                        SensoryRatingRow(strings.sweetnessLabel, state.sweetness) { onSetSensoryScore("sweetness", it) }
-                        SensoryRatingRow(strings.clarityLabel, state.clarity) { onSetSensoryScore("clarity", it) }
-                        SensoryRatingRow(strings.acidityLabel, state.acidity) { onSetSensoryScore("acidity", it) }
-                        SensoryRatingRow(strings.bodyLabel, state.body) { onSetSensoryScore("body", it) }
+                        SensoryRatingRowWithHint(
+                            dimension = SensoryDimension.SWEETNESS,
+                            label = strings.sweetnessLabel,
+                            value = state.sweetness,
+                            onSelect = { onSetSensoryScore("sweetness", it) }
+                        )
+                        SensoryRatingRowWithHint(
+                            dimension = SensoryDimension.CLARITY,
+                            label = strings.clarityLabel,
+                            value = state.clarity,
+                            onSelect = { onSetSensoryScore("clarity", it) }
+                        )
+                        SensoryRatingRowWithHint(
+                            dimension = SensoryDimension.ACIDITY,
+                            label = strings.acidityLabel,
+                            value = state.acidity,
+                            onSelect = { onSetSensoryScore("acidity", it) }
+                        )
+                        SensoryRatingRowWithHint(
+                            dimension = SensoryDimension.BODY,
+                            label = strings.bodyLabel,
+                            value = state.body,
+                            onSelect = { onSetSensoryScore("body", it) }
+                        )
 
                         OutlinedTextField(
                             value = state.dryAromaNotes,
@@ -1359,7 +1560,14 @@ fun BrewTrackerScreen(
                 Text(strings.backLabel)
             }
             Button(
-                onClick = onLogShot,
+                onClick = {
+                    if (selectedDiagnosis == TasteDiagnosis.BALANCED) {
+                        onSaveNextDialInTip(null)
+                    } else if (saveNextBrewReminder && computedNextTip != null) {
+                        onSaveNextDialInTip(computedNextTip)
+                    }
+                    onLogShot()
+                },
                 modifier = Modifier
                     .weight(1.4f)
                     .height(54.dp),
@@ -1857,49 +2065,61 @@ private fun FilterPourTimerHeroCard(
 }
 
 @Composable
-private fun SensoryRatingRow(
+private fun SensoryRatingRowWithHint(
+    dimension: SensoryDimension,
     label: String,
     value: Int,
     onSelect: (Int) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.width(84.dp)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (1..5).forEach { score ->
-                val selected = value >= score
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(
-                        1.dp,
-                        if (selected) MaterialTheme.colorScheme.secondary
-                        else MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelect(score) }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = score.toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+    val strings = LocalStrings.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.width(84.dp)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (1..5).forEach { score ->
+                    val selected = value >= score
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelect(score) }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = score.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
+        }
+        AnimatedVisibility(visible = value > 0) {
+            Text(
+                text = DialInGuideData.sensoryScoreHint(dimension, value.coerceAtLeast(1), strings.language),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(start = 2.dp, bottom = 2.dp)
+            )
         }
     }
 }

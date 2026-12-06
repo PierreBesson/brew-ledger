@@ -252,7 +252,16 @@ data class AppStrings(
     val scheduleSavedMsg: String,
     val nextStagePrefix: String,
     val countdownInPrefix: String,
-    val bloomEndsInPrefix: String
+    val bloomEndsInPrefix: String,
+    // Interactive Sensory & Next-Brew Dial-In Loop
+    val saveNextBrewReminderLabel: String,
+    val lastDiagnosisPrefix: String,
+    val applyTipCta: String,
+    val tipAppliedMsg: String,
+    val overallScorePrefix: String,
+    val quickTagHot: String,
+    val quickTagWarm: String,
+    val quickTagCool: String
 )
 
 fun AppStrings.brewModeLabel(mode: BrewMode): String = when (mode) {
@@ -410,10 +419,10 @@ val EnglishStrings = AppStrings(
     applyNextBrew = "Apply for next brew",
     favoriteLabel = "Favorite",
     dialedInLabel = "Dialed In",
-    notesSectionTitle = "NOTES & NEXT ADJUSTMENT",
+    notesSectionTitle = "Notes",
     notesPlaceholder = "Flavor notes, texture, or what to adjust next...",
     speakNotesContentDesc = "Dictate notes",
-    sensoryOptionalHeader = "SENSORY & COOLING (OPTIONAL)",
+    sensoryOptionalHeader = "SENSORY & COOLING",
     sweetnessLabel = "Sweetness",
     clarityLabel = "Clarity",
     acidityLabel = "Acidity",
@@ -422,7 +431,7 @@ val EnglishStrings = AppStrings(
     dryAromaPlaceholder = "e.g., jasmine, bergamot, cocoa...",
     cooledSipLabel = "Cooled Sip Evolution",
     cooledSipPlaceholder = "How did sweetness & clarity open up as it cooled?",
-    technicalOptionalHeader = "TECHNICAL DATA — TDS & EY% (OPTIONAL)",
+    technicalOptionalHeader = "TECHNICAL DATA — TDS & EY%",
     tdsInputLabel = "TDS % (Refractometer)",
     extractionYieldLabel = "Extraction Yield",
     backLabel = "Back",
@@ -591,7 +600,15 @@ val EnglishStrings = AppStrings(
     scheduleSavedMsg = "Pour schedule saved",
     nextStagePrefix = "Next",
     countdownInPrefix = "in",
-    bloomEndsInPrefix = "Bloom ends in"
+    bloomEndsInPrefix = "Bloom ends in",
+    saveNextBrewReminderLabel = "Save as next-brew reminder for this bean",
+    lastDiagnosisPrefix = "Last time",
+    applyTipCta = "Apply",
+    tipAppliedMsg = "Next-brew adjustment applied",
+    overallScorePrefix = "Avg",
+    quickTagHot = "Hot",
+    quickTagWarm = "Warm",
+    quickTagCool = "Cool"
 )
 
 val FrenchStrings = AppStrings(
@@ -654,10 +671,10 @@ val FrenchStrings = AppStrings(
     applyNextBrew = "Appliquer pour la prochaine",
     favoriteLabel = "Favori",
     dialedInLabel = "Réglé",
-    notesSectionTitle = "NOTES & AJUSTEMENT",
+    notesSectionTitle = "Notes",
     notesPlaceholder = "Arômes, texture ou prochain ajustement...",
     speakNotesContentDesc = "Dicter les notes",
-    sensoryOptionalHeader = "SENSORIEL & REFROIDISSEMENT (OPTIONNEL)",
+    sensoryOptionalHeader = "SENSORIEL & REFROIDISSEMENT",
     sweetnessLabel = "Douceur",
     clarityLabel = "Clarté",
     acidityLabel = "Acidité",
@@ -666,7 +683,7 @@ val FrenchStrings = AppStrings(
     dryAromaPlaceholder = "ex. jasmin, bergamote, cacao...",
     cooledSipLabel = "Évolution en refroidissant",
     cooledSipPlaceholder = "Comment la douceur et la clarté ont-elles évolué ?",
-    technicalOptionalHeader = "DONNÉES TECHNIQUES — TDS & EY% (OPTIONNEL)",
+    technicalOptionalHeader = "DONNÉES TECHNIQUES — TDS & EY%",
     tdsInputLabel = "TDS % (Réfractomètre)",
     extractionYieldLabel = "Taux d'extraction",
     backLabel = "Retour",
@@ -835,7 +852,15 @@ val FrenchStrings = AppStrings(
     scheduleSavedMsg = "Programme enregistré",
     nextStagePrefix = "Suivant",
     countdownInPrefix = "dans",
-    bloomEndsInPrefix = "Fin du bloom dans"
+    bloomEndsInPrefix = "Fin du bloom dans",
+    saveNextBrewReminderLabel = "Enregistrer comme rappel pour ce café",
+    lastDiagnosisPrefix = "Dernière fois",
+    applyTipCta = "Appliquer",
+    tipAppliedMsg = "Ajustement appliqué",
+    overallScorePrefix = "Moy.",
+    quickTagHot = "Chaud",
+    quickTagWarm = "Tiède",
+    quickTagCool = "Froid"
 )
 
 val ChineseStrings = AppStrings(
@@ -898,10 +923,10 @@ val ChineseStrings = AppStrings(
     applyNextBrew = "应用到下一次冲煮",
     favoriteLabel = "收藏",
     dialedInLabel = "已调好",
-    notesSectionTitle = "笔记与下次调整",
+    notesSectionTitle = "笔记",
     notesPlaceholder = "风味描述、口感或下次想调整的参数...",
     speakNotesContentDesc = "语音输入笔记",
-    sensoryOptionalHeader = "感官评分与降温表现（可选）",
+    sensoryOptionalHeader = "感官评分与降温表现",
     sweetnessLabel = "甜度",
     clarityLabel = "干净度",
     acidityLabel = "酸质",
@@ -910,7 +935,7 @@ val ChineseStrings = AppStrings(
     dryAromaPlaceholder = "如：茉莉花、佛手柑、可可...",
     cooledSipLabel = "降温后变化",
     cooledSipPlaceholder = "冷却后甜感和干净度有什么变化？",
-    technicalOptionalHeader = "技术数据 — TDS 与萃取率（可选）",
+    technicalOptionalHeader = "技术数据 — TDS 与萃取率",
     tdsInputLabel = "TDS %（浓度计）",
     extractionYieldLabel = "萃取率 EY%",
     backLabel = "返回",
@@ -1079,7 +1104,15 @@ val ChineseStrings = AppStrings(
     scheduleSavedMsg = "注水计划已保存",
     nextStagePrefix = "下一段",
     countdownInPrefix = "还有",
-    bloomEndsInPrefix = "预浸泡剩余"
+    bloomEndsInPrefix = "预浸泡剩余",
+    saveNextBrewReminderLabel = "将此建议设为该豆子下次冲煮提醒",
+    lastDiagnosisPrefix = "上次诊断",
+    applyTipCta = "一键应用",
+    tipAppliedMsg = "已应用下次冲煮建议",
+    overallScorePrefix = "综合",
+    quickTagHot = "热饮",
+    quickTagWarm = "温凉",
+    quickTagCool = "冷饮"
 )
 
 fun stringsForLanguage(language: AppLanguage): AppStrings = when (language) {

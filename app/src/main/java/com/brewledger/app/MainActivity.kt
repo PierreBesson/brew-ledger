@@ -84,6 +84,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.brewledger.app.alerts.AlertSettings
 import com.brewledger.app.alerts.BrewAlertEngine
 import com.brewledger.app.data.BrewMode
+import com.brewledger.app.data.NextDialInPreferences
+import com.brewledger.app.data.NextDialInTip
 import com.brewledger.app.data.SavedPourStep
 import com.brewledger.app.sync.GoogleAuthManager
 import com.brewledger.app.sync.GoogleAuthResult
@@ -143,6 +145,7 @@ class MainActivity : ComponentActivity() {
                         googleAuthManager = app.googleAuthManager,
                         updateManager = app.updateManager,
                         alertEngine = app.alertEngine,
+                        nextDialInPreferences = app.nextDialInPreferences,
                         alertSettings = alertSettings,
                         onUpdateAlertSettings = { updated ->
                             alertSettings = updated
@@ -180,6 +183,7 @@ fun BrewLedgerApp(
     googleAuthManager: GoogleAuthManager,
     updateManager: AppUpdateManager,
     alertEngine: BrewAlertEngine,
+    nextDialInPreferences: NextDialInPreferences,
     alertSettings: AlertSettings,
     onUpdateAlertSettings: (AlertSettings) -> Unit,
     customPourSchedule: List<SavedPourStep>?,
@@ -193,6 +197,7 @@ fun BrewLedgerApp(
     val strings = LocalStrings.current
     var selectedTab by rememberSaveable { mutableStateOf(BrewTab.BREW) }
     var scrollToPourScheduleTrigger by remember { mutableStateOf(0) }
+    var tipVersion by remember { mutableStateOf(0) }
     var showSyncSheet by rememberSaveable { mutableStateOf(false) }
     var updateState by remember { mutableStateOf<AppUpdateUiState>(AppUpdateUiState.Idle) }
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -587,6 +592,9 @@ fun BrewLedgerApp(
         when (selectedTab) {
             BrewTab.BREW -> {
                 val shotProfiles by viewModel.shotProfiles.collectAsStateWithLifecycle()
+                val activeNextTip = remember(activeBrew.selectedBeanId, activeBrew.brewMode, tipVersion) {
+                    nextDialInPreferences.getTip(activeBrew.selectedBeanId, activeBrew.brewMode)
+                }
                 BrewTrackerScreen(
                     state = activeBrew,
                     beans = activeBeans,
@@ -595,6 +603,30 @@ fun BrewLedgerApp(
                     alertSettings = alertSettings,
                     onUpdateAlertSettings = onUpdateAlertSettings,
                     customPourSchedule = customPourSchedule,
+                    nextDialInTip = activeNextTip,
+                    onApplyNextDialInTip = { tip ->
+                        tip.suggestedGrind?.let { viewModel.updateGrindSize(it) }
+                        tip.suggestedTempC?.let { viewModel.updateTemperature(it) }
+                        tip.suggestedBloomSec?.let { viewModel.updatePreInfusionSeconds(it) }
+                        tip.suggestedYieldGrams?.let { viewModel.updateYield(it) }
+                        nextDialInPreferences.clearTip(activeBrew.selectedBeanId, activeBrew.brewMode)
+                        tipVersion += 1
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(strings.tipAppliedMsg)
+                        }
+                    },
+                    onDismissNextDialInTip = {
+                        nextDialInPreferences.clearTip(activeBrew.selectedBeanId, activeBrew.brewMode)
+                        tipVersion += 1
+                    },
+                    onSaveNextDialInTip = { tip ->
+                        if (tip != null) {
+                            nextDialInPreferences.saveTip(tip)
+                        } else {
+                            nextDialInPreferences.clearTip(activeBrew.selectedBeanId, activeBrew.brewMode)
+                        }
+                        tipVersion += 1
+                    },
                     onNavigateToPourSchedule = {
                         scrollToPourScheduleTrigger += 1
                         selectedTab = BrewTab.BEANS

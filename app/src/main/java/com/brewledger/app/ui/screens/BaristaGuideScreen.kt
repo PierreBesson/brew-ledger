@@ -39,6 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.brewledger.app.data.DialInGuideData
+import com.brewledger.app.data.SensoryDimension
+import com.brewledger.app.data.TasteDiagnosis
 import com.brewledger.app.ui.i18n.AppLanguage
 import com.brewledger.app.ui.i18n.LocalStrings
 import com.brewledger.app.update.AppUpdateUiState
@@ -54,7 +57,20 @@ fun BaristaGuideScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
-    val diagnoses = strings.guideDiagnoses
+    val diagnoses = remember(strings.language) {
+        listOf(
+            TasteDiagnosis.SOUR_FAST,
+            TasteDiagnosis.BITTER_SLOW,
+            TasteDiagnosis.SOUR_BITTER,
+            TasteDiagnosis.HOLLOW_MUTE
+        ).map { DialInGuideData.prescription(it, mode = null, lang = strings.language) }
+    }
+    val sensoryRows = remember(strings.language) {
+        SensoryDimension.entries.map { dim ->
+            DialInGuideData.sensoryDimensionName(dim, strings.language) to
+                DialInGuideData.sensoryFullRubric(dim, strings.language)
+        }
+    }
     var selectedDiagnosisIndex by remember { mutableStateOf(0) }
     val selected = diagnoses[selectedDiagnosisIndex.coerceIn(0, diagnoses.lastIndex)]
     var settingsExpanded by remember { mutableStateOf(false) }
@@ -75,7 +91,7 @@ fun BaristaGuideScreen(
             )
         }
 
-        // Interactive Taste-to-Adjustment Compass
+        // Interactive Taste-to-Adjustment Compass (shared DialInGuideData)
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(
@@ -151,11 +167,11 @@ fun BaristaGuideScreen(
             }
         }
 
-        // Sensory Scale (1–5) Reference Card
+        // Sensory Scale (1–5) Reference Card (shared DialInGuideData)
         GuideReferenceCard(
             eyebrow = strings.sensoryScaleEyebrow,
             title = strings.sensoryScaleTitle,
-            rows = strings.sensoryScaleRows
+            rows = sensoryRows
         )
 
         // Substance Filter V60 5-Pour Recipe Card

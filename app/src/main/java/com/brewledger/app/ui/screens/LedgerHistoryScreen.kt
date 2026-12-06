@@ -72,11 +72,13 @@ import com.brewledger.app.data.BrewEntryEntity
 import com.brewledger.app.data.BrewMath
 import com.brewledger.app.data.BrewMode
 import com.brewledger.app.data.CoffeeBeanEntity
+import com.brewledger.app.data.DialInGuideData
 import com.brewledger.app.data.DrinkType
 import com.brewledger.app.data.ExtractionLevel
 import com.brewledger.app.data.MilkType
 import com.brewledger.app.data.PressureProfile
 import com.brewledger.app.data.ShotStyle
+import com.brewledger.app.data.TasteDiagnosis
 import com.brewledger.app.ui.LedgerFilter
 import com.brewledger.app.ui.LedgerMethodFilter
 import com.brewledger.app.ui.LedgerUiState
@@ -799,6 +801,18 @@ private fun BrewLedgerCard(
                 }
             }
 
+            val strings = LocalStrings.current
+            val avgScore = DialInGuideData.averageSensoryScore(
+                brew.sweetness,
+                brew.clarity,
+                brew.acidity,
+                brew.body
+            )
+            val diagnosisLabel = DialInGuideData.diagnosisShortLabel(
+                TasteDiagnosis.fromExtraction(extraction),
+                strings.language
+            )
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -812,10 +826,17 @@ private fun BrewLedgerCard(
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 SmallBadge(
-                    text = extraction.shortLabel,
+                    text = diagnosisLabel,
                     containerColor = extractionTint.copy(alpha = 0.16f),
                     contentColor = extractionTint
                 )
+                if (avgScore != null) {
+                    SmallBadge(
+                        text = String.format(Locale.US, "★ %.1f", avgScore),
+                        containerColor = GoldStarColor.copy(alpha = 0.18f),
+                        contentColor = GoldStarColor
+                    )
+                }
                 brew.extractionYieldPercent?.let { ey ->
                     SmallBadge(
                         text = String.format(Locale.US, "EY %.1f%%", ey),
@@ -825,7 +846,7 @@ private fun BrewLedgerCard(
                 }
                 if (brew.frozenDose) {
                     SmallBadge(
-                        text = "Frozen",
+                        text = strings.frozenDoseLabel,
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     )
@@ -839,7 +860,7 @@ private fun BrewLedgerCard(
                 }
                 if (brew.isDialedIn) {
                     SmallBadge(
-                        text = "Dialed In ✓",
+                        text = "${strings.dialedInLabel} ✓",
                         containerColor = DialedInGreen.copy(alpha = 0.16f),
                         contentColor = DialedInGreen
                     )
