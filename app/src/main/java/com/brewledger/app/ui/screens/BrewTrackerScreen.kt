@@ -1,5 +1,12 @@
 package com.brewledger.app.ui.screens
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
@@ -36,6 +43,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -44,6 +52,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -155,11 +164,31 @@ fun BrewTrackerScreen(
     onLogShot: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val selectedBean = beans.firstOrNull { it.id == state.selectedBeanId }
     val isFilter = state.brewMode == BrewMode.FILTER
     var beanMenuExpanded by remember { mutableStateOf(false) }
     var sensoryExpanded by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<ShotProfileEntity?>(null) }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrEmpty()) {
+                val combined = if (state.tastingNotes.isBlank()) {
+                    spoken
+                } else {
+                    "${state.tastingNotes.trimEnd()} $spoken"
+                }
+                onUpdateNotes(combined)
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -1054,7 +1083,7 @@ fun BrewTrackerScreen(
             }
         }
 
-        // Quick Tasting Notes Input
+        // Quick Tasting Notes Input with Speech-to-Text Mic
         OutlinedTextField(
             value = state.tastingNotes,
             onValueChange = onUpdateNotes,
@@ -1064,6 +1093,35 @@ fun BrewTrackerScreen(
                     if (isFilter) "e.g., Clean jasmine & peach, 3:08 drawdown..."
                     else "e.g., Stirred well — sweet cassis, try +2s bloom..."
                 )
+            },
+            trailingIcon = {
+                IconButton(
+                    onClick = {
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(
+                                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                            )
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Dictate tasting notes")
+                        }
+                        try {
+                            speechLauncher.launch(intent)
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(
+                                context,
+                                "Speech recognition not available on this device",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Mic,
+                        contentDescription = "Dictate tasting notes",
+                        tint = MaterialTheme.colorScheme.secondary
+                    )
+                }
             },
             minLines = 2,
             maxLines = 4,
@@ -1086,7 +1144,7 @@ fun BrewTrackerScreen(
             Icon(Icons.Filled.CheckCircle, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (isFilter) "Log Filter Brew to BrewLog" else "Log Shot to BrewLog",
+                text = "Log Shot",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
