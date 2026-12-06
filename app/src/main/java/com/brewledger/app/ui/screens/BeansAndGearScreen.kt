@@ -72,7 +72,10 @@ import com.brewledger.app.data.EquipmentProfileEntity
 import com.brewledger.app.data.PourSchedulePreferences
 import com.brewledger.app.data.RoastLevel
 import com.brewledger.app.data.SavedPourStep
+import com.brewledger.app.ui.i18n.BeanLocalizer
 import com.brewledger.app.ui.i18n.LocalStrings
+import com.brewledger.app.ui.i18n.roastLevelLabel
+import com.brewledger.app.ui.i18n.storageStateLabel
 import com.brewledger.app.ui.theme.DialedInGreen
 import java.time.Instant
 import java.time.ZoneId
@@ -564,6 +567,8 @@ private fun BeanLedgerCard(
     onBrewClick: () -> Unit,
     onEditClick: () -> Unit
 ) {
+    val strings = LocalStrings.current
+    val localized = BeanLocalizer.localize(bean, strings.language)
     val roast = RoastLevel.fromNameOrDefault(bean.roastLevel)
     val storage = BeanStorageState.fromNameOrDefault(bean.storageState)
     val effectiveDays = BrewMath.effectiveDaysOffRoast(
@@ -572,13 +577,7 @@ private fun BeanLedgerCard(
         storage
     )
 
-    val daysSinceRoastLabel = when {
-        effectiveDays == null -> "Roast date not set"
-        storage == BeanStorageState.FROZEN -> "Frozen at ${effectiveDays}d since roast"
-        effectiveDays == 0L -> "Roasted today"
-        effectiveDays == 1L -> "1 day since roast"
-        else -> "$effectiveDays days since roast"
-    }
+    val daysSinceRoastLabel = BeanLocalizer.roastAgeLabel(effectiveDays, storage, strings.language)
 
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -599,10 +598,10 @@ private fun BeanLedgerCard(
                 verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(bean.name, style = MaterialTheme.typography.titleLarge)
+                    Text(localized.name, style = MaterialTheme.typography.titleLarge)
                     val subtitle = buildList {
-                        if (bean.roaster.isNotBlank()) add(bean.roaster)
-                        if (bean.origin.isNotBlank()) add(bean.origin)
+                        if (localized.roaster.isNotBlank()) add(localized.roaster)
+                        if (localized.origin.isNotBlank()) add(localized.origin)
                         if (bean.altitude.isNotBlank()) add(bean.altitude)
                     }.joinToString(" • ")
                     if (subtitle.isNotBlank()) {
@@ -614,7 +613,7 @@ private fun BeanLedgerCard(
                     }
                 }
                 IconButton(onClick = onEditClick) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Edit bean")
+                    Icon(Icons.Filled.Edit, contentDescription = strings.editLabel)
                 }
             }
 
@@ -625,18 +624,19 @@ private fun BeanLedgerCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 BeanInfoPill(
-                    text = if (storage == BeanStorageState.FROZEN) "❄ Frozen" else storage.label,
+                    text = if (storage == BeanStorageState.FROZEN) "❄ ${strings.storageStateLabel(storage)}"
+                    else strings.storageStateLabel(storage),
                     highlighted = storage == BeanStorageState.FROZEN
                 )
-                BeanInfoPill(roast.label)
-                if (bean.process.isNotBlank()) BeanInfoPill(bean.process)
-                if (bean.variety.isNotBlank()) BeanInfoPill(bean.variety)
-                BeanInfoPill("$shotCount brews")
+                BeanInfoPill(strings.roastLevelLabel(roast))
+                if (localized.process.isNotBlank()) BeanInfoPill(localized.process)
+                if (localized.variety.isNotBlank()) BeanInfoPill(localized.variety)
+                BeanInfoPill("$shotCount ${if (shotCount == 1) strings.brewSingular else strings.brewPlural}")
             }
 
-            if (bean.tastingNotes.isNotBlank()) {
+            if (localized.tastingNotes.isNotBlank()) {
                 Text(
-                    text = "Notes: ${bean.tastingNotes}",
+                    text = "${strings.notesLabel}: ${localized.tastingNotes}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -662,9 +662,9 @@ private fun BeanLedgerCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Dialed In: Grind ${dialedInBrew.grindSize} • " +
+                            text = "${strings.dialedInLabel}: ${strings.grindLabel} ${dialedInBrew.grindSize} • " +
                                 "${BrewMath.formatGrams(dialedInBrew.doseGrams)} → " +
-                                "${BrewMath.formatGrams(dialedInBrew.yieldGrams)} in " +
+                                "${BrewMath.formatGrams(dialedInBrew.yieldGrams)} · " +
                                 BrewMath.formatSeconds(dialedInBrew.timeSeconds),
                             style = MaterialTheme.typography.labelMedium,
                             color = DialedInGreen,
@@ -692,7 +692,7 @@ private fun BeanLedgerCard(
                 ) {
                     Icon(Icons.Filled.LocalCafe, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Brew This Bean")
+                    Text(BeanLocalizer.brewThisBeanLabel(strings.language))
                 }
             }
         }

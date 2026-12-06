@@ -1,7 +1,7 @@
 {
   "source": "https://www.substancecafe.com/boutique/",
   "section": "Substance roasted coffees",
-  "updatedAt": "2026-12-05T16:15:59Z",
+  "updatedAt": "2026-12-06T04:20:00Z",
   "coffees": [
     {
       "name": "Panama Finca Sophia Auction Lot Reserve Washed 3",
@@ -10,13 +10,25 @@
       "altitude": "2026-2130m",
       "roastLevel": "ULTRA_LIGHT",
       "roastDate": "2026-11-26",
-      "variety": "geisha",
-      "process": "",
+      "variety": "Geisha",
+      "process": "Washed",
       "tastingNotes": "",
       "comments": "€100 • Producer: Finca Sophia\nhttps://www.substancecafe.com/product/panama-finca-sophia-auction-lot-reserve-washed-3/",
       "price": "€100",
       "bagWeight": "",
-      "url": "https://www.substancecafe.com/product/panama-finca-sophia-auction-lot-reserve-washed-3/"
+      "url": "https://www.substancecafe.com/product/panama-finca-sophia-auction-lot-reserve-washed-3/",
+      "i18n": {
+        "fr": {
+          "name": "Panama Finca Sophia Lot d'Enchère Réserve Lavé 3",
+          "origin": "Panama — Nueva Suiza, Chiriquí",
+          "tastingNotes": ""
+        },
+        "zh": {
+          "name": "巴拿马 索菲亚庄园 竞拍批次 珍藏水洗 3号",
+          "origin": "巴拿马 — 新瑞士产区 (Nueva Suiza)",
+          "tastingNotes": ""
+        }
+      }
     },
     {
       "name": "Ethiopia Bedaye",
@@ -25,13 +37,25 @@
       "altitude": "2100+m",
       "roastLevel": "ULTRA_LIGHT",
       "roastDate": "2026-11-17",
-      "variety": "heirloom",
-      "process": "",
+      "variety": "Heirloom",
+      "process": "Natural",
       "tastingNotes": "When hot, peach and orange. | When warm, earl grey, red fruits, mango. | When cold, it stays orange.",
       "comments": "€22 • 200g • Producer: Metad\nhttps://www.substancecafe.com/product/ethiopia-bedaye/",
       "price": "€22",
       "bagWeight": "200g",
-      "url": "https://www.substancecafe.com/product/ethiopia-bedaye/"
+      "url": "https://www.substancecafe.com/product/ethiopia-bedaye/",
+      "i18n": {
+        "fr": {
+          "name": "Éthiopie Bedaye",
+          "origin": "Éthiopie — Guji, Oromia",
+          "tastingNotes": "Chaud : pêche blanche, orange et douceur sirupeuse.\nTiède : Earl Grey (bergamote), fruits rouges, mangue.\nFroid : mangue juteuse et orange persistante."
+        },
+        "zh": {
+          "name": "埃塞俄比亚 博达耶",
+          "origin": "埃塞俄比亚 — 古吉 (Guji)",
+          "tastingNotes": "热饮：甜感馥郁如糖浆——白桃、伯爵红茶（佛手柑）、芒果。\n放凉：满口多汁芒果香。"
+        }
+      }
     },
     {
       "name": "Ethiopia Dini",
@@ -40,13 +64,25 @@
       "altitude": "2000+m",
       "roastLevel": "ULTRA_LIGHT",
       "roastDate": "2026-11-17",
-      "variety": "heirloom",
-      "process": "",
+      "variety": "Heirloom",
+      "process": "Natural",
       "tastingNotes": "When hot, fruity like red fruits. | When warm, blueberry, blackcurrant, black fruits and orange. | When cold, it stays blueberry.",
       "comments": "€25 • 200g • Producer: Metad\nhttps://www.substancecafe.com/product/ethiopia-dini/",
       "price": "€25",
       "bagWeight": "200g",
-      "url": "https://www.substancecafe.com/product/ethiopia-dini/"
+      "url": "https://www.substancecafe.com/product/ethiopia-dini/",
+      "i18n": {
+        "fr": {
+          "name": "Éthiopie Dini",
+          "origin": "Éthiopie — Yirgacheffe / Hambela",
+          "tastingNotes": "Chaud : très fruité, fruits rouges et beau corps.\nTiède : myrtille, cassis, fruits noirs et orange confite.\nFroid : fraise, myrtille et finale fruits rouges."
+        },
+        "zh": {
+          "name": "埃塞俄比亚 迪尼",
+          "origin": "埃塞俄比亚 — 耶加雪菲",
+          "tastingNotes": "热饮：果香充沛，醇厚度饱满。\n放凉：草莓、热带水果、蜜饯甜橙，尾韵带有红草莓与草莓干的香气。"
+        }
+      }
     },
     {
       "name": "Panama Elida Estate Loma washed CRD",
@@ -56,12 +92,24 @@
       "roastLevel": "ULTRA_LIGHT",
       "roastDate": "2026-11-09",
       "variety": "Geisha",
-      "process": "washed CRD (Cold Room Drying)",
+      "process": "Washed CRD",
       "tastingNotes": "When hot : it tastes floral and vegetal like flower petale. It is subtle and very clean. | When warm : the cup is very strongly jasmine. It tastes like a Long Jin tea. Sweet and with a beautiful and structured acidity. | When cold : obsessional on jasmine.",
       "comments": "€55 • 100g • Producer: Elida Estate\nhttps://www.substancecafe.com/product/panama-elida-estate-loma-washed-crd/",
       "price": "€55",
       "bagWeight": "100g",
-      "url": "https://www.substancecafe.com/product/panama-elida-estate-loma-washed-crd/"
+      "url": "https://www.substancecafe.com/product/panama-elida-estate-loma-washed-crd/",
+      "i18n": {
+        "fr": {
+          "name": "Panama Elida Estate Loma Lavé CRD",
+          "origin": "Panama — Boquete",
+          "tastingNotes": "Chaud : floral et fruité tropical, très juteux et d'une grande clarté.\nTiède : complexe et sirupeux, jasmin intense, miel riche et acidité structurée.\nFroid : jasmin pur, mandarine et pomelo."
+        },
+        "zh": {
+          "name": "巴拿马 艾丽达庄园 洛马地块 水洗 CBD",
+          "origin": "巴拿马 — 波奎特 (Boquete)",
+          "tastingNotes": "热饮：花香与热带果香交织，如同卡玛果汁，果汁感强且极其干净。\n温凉：层次丰富、糖浆感十足，宛如醇厚蜂蜜伴随迷人的核果酸质。\n冷饮：呈现出小柑橘或柚子的清香。"
+        }
+      }
     },
     {
       "name": "Panama Morgan Estate Terroir",
@@ -71,12 +119,24 @@
       "roastLevel": "ULTRA_LIGHT",
       "roastDate": "2026-11-17",
       "variety": "Geisha",
-      "process": "washed",
+      "process": "Washed",
       "tastingNotes": "When hot, it has a beautiful acidity and it is very floral. | When warm, you get some jasmine, violette, bergamote. | When cold, remains a strong flavor of jasmine.",
       "comments": "€50 • 100g • Producer: Morgan Estate\nhttps://www.substancecafe.com/product/panama-morgan-estate-terroir/",
       "price": "€50",
       "bagWeight": "100g",
-      "url": "https://www.substancecafe.com/product/panama-morgan-estate-terroir/"
+      "url": "https://www.substancecafe.com/product/panama-morgan-estate-terroir/",
+      "i18n": {
+        "fr": {
+          "name": "Panama Morgan Estate Terroir",
+          "origin": "Panama — Volcán, Chiriquí",
+          "tastingNotes": "Chaud : belle acidité vive, très floral et juteux.\nTiède : pêche blanche, jasmin, violette, bergamote et pamplemousse.\nFroid : jasmin profond et persistant."
+        },
+        "zh": {
+          "name": "巴拿马 摩根庄园 风土批次",
+          "origin": "巴拿马 — 沃肯 (Volcán)",
+          "tastingNotes": "热饮：酸质明亮迷人，多汁顺口。\n温凉：浮现白桃、大黄与西柚风味。\n冷饮：绽放出沉静而浓郁的茉莉花香。"
+        }
+      }
     },
     {
       "name": "Panama Finca Deborah Umbra",
@@ -86,12 +146,24 @@
       "roastLevel": "ULTRA_LIGHT",
       "roastDate": "2026-11-26",
       "variety": "Geisha",
-      "process": "Umbra is an extended duration cool shade dried natural. The cherries dry over 35+ days period. This additional time in cooler temperature allows the grain to absorb more of the essence and character provided by the fruit.",
+      "process": "Natural",
       "tastingNotes": "When hot, it exotic fruits like mango, passionfruit | When warm, still the exotic fruits with hints of strawberry. It is a super clean cup and very sweet as well ! | When cold, the coffee remains mango and tastes also papaya and persimmon. Not over fermented at all.",
       "comments": "€60 • 100g • Producer: Finca Deborah\nhttps://www.substancecafe.com/product/panama-finca-deborah-umbra/",
       "price": "€60",
       "bagWeight": "100g",
-      "url": "https://www.substancecafe.com/product/panama-finca-deborah-umbra/"
+      "url": "https://www.substancecafe.com/product/panama-finca-deborah-umbra/",
+      "i18n": {
+        "fr": {
+          "name": "Panama Finca Deborah Umbra",
+          "origin": "Panama — Volcán, Chiriquí",
+          "tastingNotes": "Chaud : fruits exotiques intenses — litchi, mangue et fruit de la passion.\nTiède : jus pur avec une touche de fraise, tasse ultra-propre et très douce.\nFroid : mangue, papaye et kaki, finale sirupeuse sans fermentation excessive."
+        },
+        "zh": {
+          "name": "巴拿马 黛博拉庄园 乌托邦",
+          "origin": "巴拿马 — 沃肯 (Volcán)",
+          "tastingNotes": "热饮：充满荔枝、芒果与百香果的浓郁果香。\n温凉：化作最纯粹的果汁感与一抹草莓清甜；杯中极致干净，毫无杂味或野性发酵感。\n冷饮：释放出木瓜香气，余韵呈现糖浆般的持久回甘，几乎零发酵感。"
+        }
+      }
     },
     {
       "name": "Panama Mi Finquita Chibor Lot 126",
@@ -101,42 +173,78 @@
       "roastLevel": "ULTRA_LIGHT",
       "roastDate": "2026-11-17",
       "variety": "Geisha",
-      "process": "washed",
+      "process": "Washed",
       "tastingNotes": "When hot, it is very floral, sweet, bergamot. | When warm, we realize it is very complex and straightfoward. It stays very floral and jasmine. Still very bergamot. Probably it will evolve as the coffee stabilizes. | When cold, the coffee remains floral.",
       "comments": "€70 • 100g • Producer: Mi Finquita\nhttps://www.substancecafe.com/product/panama-mi-finquita-chibor-lot-126/",
       "price": "€70",
       "bagWeight": "100g",
-      "url": "https://www.substancecafe.com/product/panama-mi-finquita-chibor-lot-126/"
+      "url": "https://www.substancecafe.com/product/panama-mi-finquita-chibor-lot-126/",
+      "i18n": {
+        "fr": {
+          "name": "Panama Mi Finquita Chibor Lot 126",
+          "origin": "Panama — Boquete / Los Pozos",
+          "tastingNotes": "Chaud : très floral et doux, jasmin et bergamote.\nTiède : complexe et droit, grande pureté florale avec des notes de nectarine blanche.\nFroid : reste élégamment floral."
+        },
+        "zh": {
+          "name": "巴拿马 我的小庄园 奇乔地块 128批次",
+          "origin": "巴拿马 — 波奎特 / 洛斯波索斯",
+          "tastingNotes": "热饮：花香馥郁甜美，宛如茉莉。\n温凉：展现出丰富的层次感与直白纯粹的表达，保持着极高的清澈度与纯净感；热带果味不重，以优雅花香为主，并带有迷人的白油桃风味。"
+        }
+      }
     },
     {
       "name": "Panama Auromar Firestone",
       "roaster": "Substance Café",
       "origin": "Panama — Boquete",
-      "altitude": "1450-1700mm",
+      "altitude": "1450-1700m",
       "roastLevel": "ULTRA_LIGHT",
       "roastDate": "2026-11-17",
-      "variety": "geisha",
-      "process": "lavé",
+      "variety": "Geisha",
+      "process": "Washed",
       "tastingNotes": "When hot : jasmine, tea-like and orange | When warm : floral like jasmine, orange blossom. Very clean. | When cold : jasmine",
       "comments": "€42 • 100g • Producer: Auromar\nhttps://www.substancecafe.com/product/panama-auromar-firestone-2026/",
       "price": "€42",
       "bagWeight": "100g",
-      "url": "https://www.substancecafe.com/product/panama-auromar-firestone-2026/"
+      "url": "https://www.substancecafe.com/product/panama-auromar-firestone-2026/",
+      "i18n": {
+        "fr": {
+          "name": "Panama Auromar Firestone",
+          "origin": "Panama — Candela / Boquete",
+          "tastingNotes": "Chaud : jasmin, type thé et fruits rouges.\nTiède : fruits rouges, fleur d'oranger et jasmin, tasse très propre.\nFroid : jasmin pur."
+        },
+        "zh": {
+          "name": "巴拿马 欧若玛庄园 火石地块",
+          "origin": "巴拿马 — 坎德拉 (Candela)",
+          "tastingNotes": "热饮：茉莉花香中带着红色浆果的气息。\n温热：展现出红果、莓果与柑橘花香，口感非常干净。\n冷饮：回归纯粹的茉莉花香。"
+        }
+      }
     },
     {
       "name": "Panama Auromar Catalina",
       "roaster": "Substance Café",
       "origin": "Panama — Boquete",
-      "altitude": "1450-1700mm",
+      "altitude": "1450-1700m",
       "roastLevel": "ULTRA_LIGHT",
       "roastDate": null,
-      "variety": "geisha",
-      "process": "natural",
+      "variety": "Geisha",
+      "process": "Natural",
       "tastingNotes": "When hot : very sweet, round and super clean ! It has mango and jackfruit. | When warm : mango, passionfruit and floral. | When cold : mango, papaya, guava.",
       "comments": "€42 • 100g • Producer: Auromar\nhttps://www.substancecafe.com/product/panama-auromar-catalina/",
       "price": "€42",
       "bagWeight": "100g",
-      "url": "https://www.substancecafe.com/product/panama-auromar-catalina/"
+      "url": "https://www.substancecafe.com/product/panama-auromar-catalina/",
+      "i18n": {
+        "fr": {
+          "name": "Panama Auromar Catalina",
+          "origin": "Panama — Boquete",
+          "tastingNotes": "Chaud : très doux, rond et propre — citronnelle, mangue et jacquier.\nTiède : mangue, fruit de la passion, pêche et notes florales.\nFroid : mangue pure, papaye et fruit de la passion."
+        },
+        "zh": {
+          "name": "巴拿马 欧若玛庄园 卡塔琳娜地块",
+          "origin": "巴拿马 — 波奎特 (Boquete)",
+          "tastingNotes": "热饮：细腻内敛，带有清甜与香料感——柠檬草与菠萝蜜。\n温热：呈现出芒果、百香果与水蜜桃般的风味。\n冷饮：纯粹的芒果与百香果调性。"
+        }
+      }
     },
     {
       "name": "Panama Elida Estate Vuelta washed DRD",
@@ -146,12 +254,24 @@
       "roastLevel": "ULTRA_LIGHT",
       "roastDate": "2026-11-26",
       "variety": "Geisha",
-      "process": "washed",
+      "process": "Washed",
       "tastingNotes": "When hot, it tastes floral with a lot of jasmine and violette. | As it cools down a bit, it is very straightforward flowers : jasmine and violette. The cup is very well-structured with a beautiful acidity. | It stays floral when cold but more towards rose and violette.",
       "comments": "€60 • 100g • Producer: Elida Estate\nhttps://www.substancecafe.com/product/panama-elida-estate-vuelta-washed-drd/",
       "price": "€60",
       "bagWeight": "100g",
-      "url": "https://www.substancecafe.com/product/panama-elida-estate-vuelta-washed-drd/"
+      "url": "https://www.substancecafe.com/product/panama-elida-estate-vuelta-washed-drd/",
+      "i18n": {
+        "fr": {
+          "name": "Panama Elida Estate Vuelta Lavé DRD",
+          "origin": "Panama — Boquete / Alto Quiel",
+          "tastingNotes": "Chaud : pêche, vanille, jasmin et violette, tasse très propre et belle acidité.\nTiède : pêche blanche, bergamote Earl Grey et jasmin.\nFroid : rose et violette florales."
+        },
+        "zh": {
+          "name": "巴拿马 艾丽达庄园 维尔塔地块 水洗 DRD",
+          "origin": "巴拿马 — 波奎特 (Boquete)",
+          "tastingNotes": "热饮：如同醇厚的水蜜桃与香草，愉悦且直白，带有甜感、焦糖与香草气息；杯中极其干净且酸质优美。\n温凉：浮现白桃、伯爵佛手柑茶与茉莉花香。"
+        }
+      }
     },
     {
       "name": "Panama Hacienda La Esmeralda Fundador",
@@ -161,12 +281,24 @@
       "roastLevel": "ULTRA_LIGHT",
       "roastDate": "2026-11-26",
       "variety": "Geisha",
-      "process": "washed",
+      "process": "Washed",
       "tastingNotes": "When hot : violette, strawberry, passionfruit, jasmine | When warm : jasmin, violette, rose and lychee. Red fruits like cherry | When cold : peach, jasmine, violette and cascara. Velvety body",
       "comments": "€70 • 100g • Producer: Hacienda La Esmeralda\nhttps://www.substancecafe.com/product/panama-hacienda-la-esmeralda-fundador/",
       "price": "€70",
       "bagWeight": "100g",
-      "url": "https://www.substancecafe.com/product/panama-hacienda-la-esmeralda-fundador/"
+      "url": "https://www.substancecafe.com/product/panama-hacienda-la-esmeralda-fundador/",
+      "i18n": {
+        "fr": {
+          "name": "Panama Hacienda La Esmeralda Fundador",
+          "origin": "Panama — Boquete, Chiriquí",
+          "tastingNotes": "Chaud : doux et complexe — bouquet de jasmin, violette, fraise et fruit de la passion.\nTiède : goyave, pomelo, rose, litchi et cerise.\nFroid : pêche, jasmin, vanille et papaye, corps velouté et sirupeux."
+        },
+        "zh": {
+          "name": "巴拿马 翡翠庄园 创始人批次",
+          "origin": "巴拿马 — 波奎特 (Boquete)",
+          "tastingNotes": "热饮：甜美复杂，如同一捧盛开的茉莉花束。\n温热：绽放出番石榴、柚子与玫瑰芬芳，令人满口生津。\n冷饮：呈现出水蜜桃、茉莉、香草与木瓜风味，带有糖浆般的醇厚度。"
+        }
+      }
     }
   ]
 }

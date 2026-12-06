@@ -312,7 +312,13 @@ fun LedgerHistoryScreen(
                                         if (uiState.selectedBeanFilterId == bean.id) null else bean.id
                                     )
                                 },
-                                label = { Text(bean.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                label = {
+                                    Text(
+                                        com.brewledger.app.ui.i18n.BeanLocalizer.localizeCoffeeName(bean.name, strings.language),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             )
                         }
                     }
@@ -571,7 +577,10 @@ private fun TimelineBrewRow(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = brew.coffeeNameSnapshot,
+                        text = com.brewledger.app.ui.i18n.BeanLocalizer.localizeCoffeeName(
+                            brew.coffeeNameSnapshot,
+                            LocalStrings.current.language
+                        ),
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -722,14 +731,24 @@ private fun BrewLedgerCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = brew.coffeeNameSnapshot,
+                            text = com.brewledger.app.ui.i18n.BeanLocalizer.localizeCoffeeName(
+                                brew.coffeeNameSnapshot,
+                                LocalStrings.current.language
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                     val meta = buildList {
-                        if (brew.roasterSnapshot.isNotBlank()) add(brew.roasterSnapshot)
+                        if (brew.roasterSnapshot.isNotBlank()) {
+                            add(
+                                com.brewledger.app.ui.i18n.BeanLocalizer.localizeRoaster(
+                                    brew.roasterSnapshot,
+                                    LocalStrings.current.language
+                                )
+                            )
+                        }
                         if (isFilter) {
                             add(brew.dripper.ifBlank { "Filter" })
                             if (brew.pourCount > 0) add("${brew.pourCount} pours")
@@ -989,11 +1008,24 @@ private fun BrewDetailSheet(
                             tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(22.dp)
                         )
-                        Text(brew.coffeeNameSnapshot, style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            com.brewledger.app.ui.i18n.BeanLocalizer.localizeCoffeeName(
+                                brew.coffeeNameSnapshot,
+                                strings.language
+                            ),
+                            style = MaterialTheme.typography.headlineSmall
+                        )
                     }
                     Text(
                         text = buildList {
-                            if (brew.roasterSnapshot.isNotBlank()) add(brew.roasterSnapshot)
+                            if (brew.roasterSnapshot.isNotBlank()) {
+                                add(
+                                    com.brewledger.app.ui.i18n.BeanLocalizer.localizeRoaster(
+                                        brew.roasterSnapshot,
+                                        strings.language
+                                    )
+                                )
+                            }
                             if (isFilter) {
                                 add(brew.dripper.ifBlank { strings.modeFilter })
                                 if (brew.pourCount > 0) add("${brew.pourCount}")

@@ -332,14 +332,21 @@ fun BrewTrackerScreen(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    val localizedSelected = selectedBean?.let {
+                        com.brewledger.app.ui.i18n.BeanLocalizer.localize(it, strings.language)
+                    }
                     Text(
-                        text = selectedBean?.name ?: state.customCoffeeName.ifBlank { "Select Coffee Bean" },
+                        text = localizedSelected?.name
+                            ?: com.brewledger.app.ui.i18n.BeanLocalizer.localizeCoffeeName(
+                                state.customCoffeeName,
+                                strings.language
+                            ).ifBlank { strings.selectCoffee },
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     val subtitleParts = buildList {
-                        selectedBean?.roaster?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        localizedSelected?.roaster?.takeIf { it.isNotBlank() }?.let { add(it) }
                         if (selectedBean != null) {
                             val storage = BeanStorageState.fromNameOrDefault(selectedBean.storageState)
                             val days = BrewMath.effectiveDaysOffRoast(
@@ -349,11 +356,11 @@ fun BrewTrackerScreen(
                             )
                             if (days != null) {
                                 add(
-                                    if (storage == BeanStorageState.FROZEN) {
-                                        "Frozen at ${days}d"
-                                    } else {
-                                        "${days}d since roast"
-                                    }
+                                    com.brewledger.app.ui.i18n.BeanLocalizer.roastAgeLabel(
+                                        days,
+                                        storage,
+                                        strings.language
+                                    )
                                 )
                             }
                         }
@@ -377,7 +384,7 @@ fun BrewTrackerScreen(
                 }
                 Icon(
                     imageVector = Icons.Filled.ExpandMore,
-                    contentDescription = "Switch coffee",
+                    contentDescription = strings.selectCoffee,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -413,12 +420,12 @@ fun BrewTrackerScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                text = "Select Coffee",
+                                text = strings.selectCoffee,
                                 style = MaterialTheme.typography.titleLarge
                             )
                         }
                         Text(
-                            text = "${beans.size} available",
+                            text = "${beans.size}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -427,6 +434,7 @@ fun BrewTrackerScreen(
 
                     beans.forEachIndexed { index, bean ->
                         val isSelected = bean.id == state.selectedBeanId
+                        val localizedItem = com.brewledger.app.ui.i18n.BeanLocalizer.localize(bean, strings.language)
                         val storage = BeanStorageState.fromNameOrDefault(bean.storageState)
                         val days = BrewMath.effectiveDaysOffRoast(
                             bean.roastDateEpochMillis,
@@ -449,17 +457,20 @@ fun BrewTrackerScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = bean.name,
+                                    text = localizedItem.name,
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                 )
                                 val meta = buildList {
-                                    if (bean.roaster.isNotBlank()) add(bean.roaster)
-                                    if (bean.origin.isNotBlank()) add(bean.origin)
+                                    if (localizedItem.roaster.isNotBlank()) add(localizedItem.roaster)
+                                    if (localizedItem.origin.isNotBlank()) add(localizedItem.origin)
                                     if (days != null) {
                                         add(
-                                            if (storage == BeanStorageState.FROZEN) "Frozen at ${days}d"
-                                            else "${days}d since roast"
+                                            com.brewledger.app.ui.i18n.BeanLocalizer.roastAgeLabel(
+                                                days,
+                                                storage,
+                                                strings.language
+                                            )
                                         )
                                     }
                                 }.joinToString(" • ")
@@ -1016,7 +1027,12 @@ fun BrewTrackerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = selectedBean?.name ?: state.customCoffeeName.ifBlank { "Current Brew" },
+                        text = selectedBean?.let {
+                            com.brewledger.app.ui.i18n.BeanLocalizer.localizeCoffeeName(it.name, strings.language)
+                        } ?: com.brewledger.app.ui.i18n.BeanLocalizer.localizeCoffeeName(
+                            state.customCoffeeName,
+                            strings.language
+                        ).ifBlank { strings.brewSummaryTitle },
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

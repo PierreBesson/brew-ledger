@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """
 Scrape coffees currently listed on https://www.substancecafe.com/boutique/
-and update app/src/main/assets/substance_coffees.json.
+and update app/src/main/assets/substance_coffees.json while preserving and
+auditing multilingual (EN / FR / ZH) translations.
 
 Usage:
     python3 scripts/update_substance_coffees.py
+    python3 scripts/update_substance_coffees.py --check-translations
 """
 
 from __future__ import annotations
 
+import argparse
 import html
 import json
 import re
@@ -20,8 +23,10 @@ from pathlib import Path
 
 BOUTIQUE_URL = "https://www.substancecafe.com/boutique/"
 STORE_API_URL = "https://www.substancecafe.com/wp-json/wc/store/v1/products"
-USER_AGENT = "Mozilla/5.0 (compatible; BrewLedgerUpdater/1.0)"
+USER_AGENT = "Mozilla/5.0 (compatible; BrewLogUpdater/2.0)"
 OUTPUT_PATH = Path(__file__).resolve().parent.parent / "app" / "src" / "main" / "assets" / "substance_coffees.json"
+
+SUPPORTED_LOCALES = ("fr", "zh")
 
 
 def fetch_text(url: str) -> str:
@@ -46,13 +51,11 @@ def extract_boutique_slugs(boutique_html: str) -> list[str]:
     )
     slugs = pattern.findall(boutique_html)
     if not slugs:
-        # Fallback if class attribute appears before href
         fallback = re.compile(
             r'class="[^"]*woocommerce-LoopProduct-link[^"]*"[^>]*href="https://www\.substancecafe\.com/product/([^/"?]+)/?"',
             re.IGNORECASE,
         )
         slugs = fallback.findall(boutique_html)
-    # Deduplicate while preserving boutique display order
     seen: set[str] = set()
     ordered: list[str] = []
     for slug in slugs:
@@ -109,7 +112,43 @@ def format_price(prices: dict) -> str:
     return f"{symbol}{value:.2f}"
 
 
-def scrape_substance_coffees() -> dict:
+def load_existing_i18n(path: Path) -> tuple[dict[str, dict], dict[str, dict]]:
+    """Load existing i18n blocks indexed by product URL and normalized English name."""
+    by_url: dict[str, dict] = {}
+    by_name: dict[str, dict] = {}
+    if not path.exists():
+        return by_url, by_name
+    try:
+        existing = json.loads(path.read_text(encoding="utf-8"))
+        for coffee in existing.get("coffees", []):
+            i18n = coffee.get("i18n")
+            if not isinstance(i18n, dict):
+                continue
+            url = (coffee.get("url") or "").strip().rstrip("/")
+            name = (coffee.get("name") or "").strip().lower()
+            if url:
+                by_url[url] = i18n
+            if name:
+                by_name[name] = i18n
+    except Exception as exc:
+        print(f"Warning: could not read existing translations: {exc}", file=sys.stderr)
+    return by_url, by_name
+
+
+def default_i18n_scaffold(name: str, origin: str, tasting_notes: str) -> dict:
+    return {
+        locale: {
+            "name": name,
+            "origin": origin,
+            "tastingNotes": tasting_notes,
+            "needsTranslation": True,
+        }
+        for locale in SUPPORTED_LOCALES
+    }
+
+
+def scrape_substance_coffees() -> tuple[dict, list[str]]:
+    existing_by_url, existing_by_name = load_existing_i18n(OUTPUT_PATH)
     print(f"Fetching {BOUTIQUE_URL} ...")
     boutique_html = fetch_text(BOUTIQUE_URL)
     slugs = extract_boutique_slugs(boutique_html)
@@ -117,6 +156,8 @@ def scrape_substance_coffees() -> dict:
         raise RuntimeError("No product links found on Substance Café boutique page.")
 
     coffees: list[dict] = []
+    needs_translation: list[str] = []
+
     for slug in slugs:
         api_url = f"{STORE_API_URL}?slug={urllib.parse.quote(slug)}"
         products = json.loads(fetch_text(api_url))
@@ -154,6 +195,21 @@ def scrape_substance_coffees() -> dict:
         if permalink:
             comments = f"{comments}\n{permalink}" if comments else permalink
 
+        # Preserve existing FR/ZH translations when coffee already exists; scaffold for new lots
+        url_key = permalink.strip().rstrip("/")
+        i18n = existing_by_url.get(url_key) or existing_by_name.get(name.lower())
+        if i18n is None:
+            i18n = default_i18n_scaffold(name, origin, tasting_notes)
+            needs_translation.append(name)
+            status = "[NEW — NEEDS FR/ZH TRANSLATION]"
+        else:
+            missing = [loc for loc in SUPPORTED_LOCALES if loc not in i18n or i18n[loc].get("needsTranslation")]
+            if missing:
+                needs_translation.append(f"{name} ({', '.join(missing)})")
+                status = f"[MISSING: {', '.join(missing)}]"
+            else:
+                status = "[FR/ZH OK]"
+
         coffees.append(
             {
                 "name": name,
@@ -169,23 +225,58 @@ def scrape_substance_coffees() -> dict:
                 "price": price,
                 "bagWeight": bag_weight,
                 "url": permalink,
+                "i18n": i18n,
             }
         )
-        print(f"  ✓ {name} ({price} {bag_weight})".strip())
+        print(f"  ✓ {name} ({price} {bag_weight}) {status}".strip())
 
     return {
         "source": BOUTIQUE_URL,
         "section": "Substance roasted coffees",
         "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "coffees": coffees,
-    }
+    }, needs_translation
+
+
+def check_translations(path: Path) -> int:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    missing_entries: list[str] = []
+    for coffee in data.get("coffees", []):
+        name = coffee.get("name", "<unknown>")
+        i18n = coffee.get("i18n") or {}
+        for loc in SUPPORTED_LOCALES:
+            block = i18n.get(loc)
+            if not isinstance(block, dict) or not block.get("name") or block.get("needsTranslation"):
+                missing_entries.append(f"{name} [{loc}]")
+    if missing_entries:
+        print("Coffees missing FR/ZH translations:")
+        for entry in missing_entries:
+            print(f"  - {entry}")
+        return 1
+    print(f"All {len(data.get('coffees', []))} coffees have complete EN/FR/ZH translations.")
+    return 0
 
 
 def main() -> int:
-    data = scrape_substance_coffees()
+    parser = argparse.ArgumentParser(description="Update Substance Café coffee catalog with EN/FR/ZH support.")
+    parser.add_argument(
+        "--check-translations",
+        action="store_true",
+        help="Verify that all coffees in substance_coffees.json have complete FR/ZH translations.",
+    )
+    args = parser.parse_args()
+
+    if args.check_translations:
+        return check_translations(OUTPUT_PATH)
+
+    data, needs_translation = scrape_substance_coffees()
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\nWrote {len(data['coffees'])} coffees to {OUTPUT_PATH}")
+    if needs_translation:
+        print("\nAction required — translate the following new/updated coffees in substance_coffees.json:")
+        for item in needs_translation:
+            print(f"  - {item}")
     return 0
 
 

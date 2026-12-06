@@ -173,6 +173,8 @@ class BrewLedgerViewModel(
             val query = filterState.searchQuery.trim().lowercase()
             val matchesQuery = query.isEmpty() ||
                 brew.coffeeNameSnapshot.lowercase().contains(query) ||
+                com.brewledger.app.ui.i18n.BeanLocalizer.allSearchableTextFor(brew.coffeeNameSnapshot)
+                    .lowercase().contains(query) ||
                 brew.roasterSnapshot.lowercase().contains(query) ||
                 brew.tastingNotes.lowercase().contains(query) ||
                 brew.dryAromaNotes.lowercase().contains(query) ||
