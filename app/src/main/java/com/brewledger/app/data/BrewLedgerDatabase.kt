@@ -12,9 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CoffeeBeanEntity::class,
         EquipmentProfileEntity::class,
         BrewEntryEntity::class,
-        ShotProfileEntity::class
+        ShotProfileEntity::class,
+        ShotTelemetryEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class BrewLedgerDatabase : RoomDatabase() {
@@ -22,6 +23,7 @@ abstract class BrewLedgerDatabase : RoomDatabase() {
     abstract fun equipmentDao(): EquipmentDao
     abstract fun brewEntryDao(): BrewEntryDao
     abstract fun shotProfileDao(): ShotProfileDao
+    abstract fun shotTelemetryDao(): ShotTelemetryDao
 
     companion object {
         @Volatile
@@ -101,6 +103,38 @@ abstract class BrewLedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE shot_profiles ADD COLUMN meticulousProfileId TEXT")
+                db.execSQL("ALTER TABLE shot_profiles ADD COLUMN meticulousProfileJson TEXT")
+
+                db.execSQL("ALTER TABLE brew_entries ADD COLUMN meticulousShotId TEXT")
+                db.execSQL("ALTER TABLE brew_entries ADD COLUMN hasShotGraph INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_brew_entries_meticulousShotId ON brew_entries(meticulousShotId)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS shot_telemetry (
+                        brewEntryId INTEGER PRIMARY KEY NOT NULL,
+                        meticulousShotId TEXT,
+                        profileName TEXT NOT NULL,
+                        profileAuthor TEXT NOT NULL,
+                        profileTemperatureC REAL,
+                        profileFinalWeightG REAL,
+                        profileJson TEXT,
+                        samplesJson TEXT NOT NULL,
+                        peakPressureBar REAL,
+                        peakFlowMlPerSec REAL,
+                        avgTemperatureC REAL,
+                        FOREIGN KEY(brewEntryId) REFERENCES brew_entries(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): BrewLedgerDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -108,7 +142,7 @@ abstract class BrewLedgerDatabase : RoomDatabase() {
                     BrewLedgerDatabase::class.java,
                     "brew_ledger.db"
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

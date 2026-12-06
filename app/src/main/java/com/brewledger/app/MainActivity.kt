@@ -148,7 +148,11 @@ class MainActivity : ComponentActivity() {
                             repository = app.repository,
                             syncConfigStore = app.syncPreferences,
                             syncEngine = app.sheetsSyncEngine,
-                            syncScheduler = app.syncScheduler
+                            syncScheduler = app.syncScheduler,
+                            meticulousConfigStore = app.meticulousPreferences,
+                            meticulousApiClient = app.meticulousApiClient,
+                            meticulousDiscovery = app.meticulousNsdDiscovery,
+                            meticulousMonitor = app.meticulousLiveMonitor
                         )
                     )
                     BrewLedgerApp(
@@ -322,6 +326,34 @@ fun BrewLedgerApp(
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val syncConfig by viewModel.syncConfig.collectAsStateWithLifecycle()
     val pendingSyncCount by viewModel.pendingSyncCount.collectAsStateWithLifecycle()
+    val meticulousConfig by viewModel.meticulousConfig.collectAsStateWithLifecycle()
+    val meticulousLiveState by viewModel.meticulousLiveState.collectAsStateWithLifecycle()
+    val discoveredMachines by viewModel.discoveredMachines.collectAsStateWithLifecycle()
+    val isScanningMachines by viewModel.isScanningMachines.collectAsStateWithLifecycle()
+    val meticulousHistory by viewModel.meticulousHistory.collectAsStateWithLifecycle()
+    val importedMeticulousShotIds by viewModel.importedMeticulousShotIds.collectAsStateWithLifecycle()
+    val isLoadingMeticulous by viewModel.isLoadingMeticulous.collectAsStateWithLifecycle()
+    val meticulousTestMessage by viewModel.meticulousTestMessage.collectAsStateWithLifecycle()
+    var showMeticulousImportSheet by rememberSaveable { mutableStateOf(false) }
+
+    val shotFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val rawText = context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader()
+                    ?.use { it.readText() }
+                if (!rawText.isNullOrBlank()) {
+                    viewModel.importMeticulousShotFile(rawText, loadIntoBrewInstead = false)
+                } else {
+                    viewModel.reportSyncError("Selected file was empty.")
+                }
+            } catch (e: Exception) {
+                viewModel.reportSyncError("Failed to read shot file: ${e.message ?: "unknown error"}")
+            }
+        }
+    }
 
     val authConsentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -352,12 +384,22 @@ fun BrewLedgerApp(
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.syncOnForegroundIfEnabled()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.syncOnForegroundIfEnabled()
+                    viewModel.startMeticulousMonitoringIfEnabled()
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    viewModel.stopMeticulousMonitoring()
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.stopMeticulousMonitoring()
+        }
     }
 
     LaunchedEffect(snackbarMessage) {
@@ -365,6 +407,29 @@ fun BrewLedgerApp(
             snackbarHostState.showSnackbar(message)
             viewModel.consumeSnackbar()
         }
+    }
+
+    if (showMeticulousImportSheet) {
+        com.brewledger.app.ui.screens.MeticulousImportSheet(
+            config = meticulousConfig,
+            history = meticulousHistory,
+            importedShotIds = importedMeticulousShotIds,
+            isLoading = isLoadingMeticulous,
+            onDismiss = { showMeticulousImportSheet = false },
+            onRefreshHistory = viewModel::loadMeticulousHistory,
+            onSyncProfiles = viewModel::syncProfilesFromMeticulous,
+            onImportShotToLog = { entry ->
+                viewModel.importMeticulousHistoryShot(entry, loadIntoBrewInstead = false)
+            },
+            onLoadShotIntoBrew = { entry ->
+                viewModel.importMeticulousHistoryShot(entry, loadIntoBrewInstead = true)
+                selectedTab = BrewTab.BREW
+            },
+            onPickShotJsonFile = {
+                showMeticulousImportSheet = false
+                shotFilePickerLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            }
+        )
     }
 
     if (showSyncSheet) {
@@ -750,6 +815,12 @@ fun BrewLedgerApp(
                             selectedTab = BrewTab.LEDGER
                         }
                     },
+                    meticulousConfig = meticulousConfig,
+                    meticulousLiveState = meticulousLiveState,
+                    isLoadingMeticulous = isLoadingMeticulous,
+                    onPullLastMeticulousShot = { viewModel.pullLastShotFromMeticulous(silentIfEmpty = false) },
+                    onOpenMeticulousImport = { showMeticulousImportSheet = true },
+                    onClearPendingShotTelemetry = viewModel::clearPendingShotTelemetry,
                     modifier = Modifier
                         .padding(innerPadding)
                         .consumeWindowInsets(innerPadding)
@@ -774,6 +845,9 @@ fun BrewLedgerApp(
                 },
                 onUpdateBrew = viewModel::updateBrewEntry,
                 onDeleteBrew = viewModel::deleteBrewEntry,
+                meticulousEnabled = meticulousConfig.isEnabled,
+                onOpenMeticulousImport = { showMeticulousImportSheet = true },
+                observeShotTelemetry = viewModel::observeShotTelemetry,
                 modifier = Modifier.padding(innerPadding)
             )
 
@@ -802,6 +876,23 @@ fun BrewLedgerApp(
                 onSaveBean = viewModel::saveBean,
                 onDeleteBean = viewModel::deleteBean,
                 onSaveEquipment = viewModel::saveEquipment,
+                meticulousConfig = meticulousConfig,
+                meticulousLiveState = meticulousLiveState,
+                discoveredMachines = discoveredMachines,
+                isScanningMachines = isScanningMachines,
+                isLoadingMeticulous = isLoadingMeticulous,
+                meticulousTestMessage = meticulousTestMessage,
+                onToggleMeticulousEnabled = viewModel::setMeticulousEnabled,
+                onToggleMeticulousAutoFill = viewModel::setMeticulousAutoFill,
+                onSaveMeticulousUrl = viewModel::setMeticulousBaseUrl,
+                onTestMeticulousConnection = viewModel::testMeticulousConnection,
+                onStartMeticulousScan = viewModel::startMeticulousDiscovery,
+                onStopMeticulousScan = viewModel::stopMeticulousDiscovery,
+                onSyncMeticulousProfiles = viewModel::syncProfilesFromMeticulous,
+                onOpenMeticulousImport = { showMeticulousImportSheet = true },
+                onPickMeticulousShotFile = {
+                    shotFilePickerLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
                 modifier = Modifier.padding(innerPadding)
             )
 

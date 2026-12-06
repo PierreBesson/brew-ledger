@@ -456,6 +456,12 @@ class SheetsSyncEngineTest {
         override suspend fun getBySyncUuid(syncUuid: String): BrewEntryEntity? =
             items.value.firstOrNull { it.syncUuid == syncUuid }
 
+        override suspend fun getByMeticulousShotId(shotId: String): BrewEntryEntity? =
+            items.value.firstOrNull { it.meticulousShotId == shotId && !it.isDeleted }
+
+        override suspend fun getAllMeticulousShotIds(): List<String> =
+            items.value.filter { !it.isDeleted }.mapNotNull { it.meticulousShotId }
+
         override fun observePendingBrewSyncCount(): Flow<Int> = items.map { 0 }
 
         override suspend fun getLatestBrewForBean(beanId: Long): BrewEntryEntity? =

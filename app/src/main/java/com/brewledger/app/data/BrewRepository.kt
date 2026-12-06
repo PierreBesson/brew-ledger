@@ -8,6 +8,7 @@ class BrewRepository(
     private val equipmentDao: EquipmentDao,
     private val brewDao: BrewEntryDao,
     private val shotProfileDao: ShotProfileDao,
+    private val shotTelemetryDao: ShotTelemetryDao? = null,
     private val substanceCatalogProvider: () -> List<CoffeeBeanEntity> = { emptyList() },
     private val onDataMutated: () -> Unit = {}
 ) {
@@ -27,6 +28,31 @@ class BrewRepository(
         } else {
             shotProfileDao.update(profile)
             profile.id
+        }
+    }
+
+    suspend fun upsertMeticulousProfile(profile: ShotProfileEntity): ShotProfileEntity {
+        val existing = profile.meticulousProfileId
+            ?.takeIf { it.isNotBlank() }
+            ?.let { shotProfileDao.getByMeticulousProfileId(it) }
+            ?: shotProfileDao.getByName(profile.name)
+        return if (existing != null) {
+            val merged = existing.copy(
+                name = profile.name,
+                description = profile.description.ifBlank { existing.description },
+                defaultRatio = profile.defaultRatio,
+                defaultPreInfusionSec = profile.defaultPreInfusionSec,
+                targetMinSec = profile.targetMinSec,
+                targetMaxSec = profile.targetMaxSec,
+                defaultPressure = profile.defaultPressure,
+                meticulousProfileId = profile.meticulousProfileId ?: existing.meticulousProfileId,
+                meticulousProfileJson = profile.meticulousProfileJson ?: existing.meticulousProfileJson
+            )
+            shotProfileDao.update(merged)
+            merged
+        } else {
+            val id = shotProfileDao.insert(profile)
+            profile.copy(id = id)
         }
     }
 
@@ -69,6 +95,39 @@ class BrewRepository(
         val id = brewDao.insert(entry.copy(updatedAt = now, isDeleted = false))
         onDataMutated()
         return id
+    }
+
+    suspend fun logBrewWithTelemetry(
+        entry: BrewEntryEntity,
+        telemetry: ShotTelemetryEntity?
+    ): Long {
+        val now = System.currentTimeMillis()
+        val hasGraph = telemetry != null && telemetry.samplesJson.length > 2
+        val id = brewDao.insert(
+            entry.copy(
+                updatedAt = now,
+                isDeleted = false,
+                hasShotGraph = hasGraph,
+                meticulousShotId = entry.meticulousShotId ?: telemetry?.meticulousShotId
+            )
+        )
+        if (telemetry != null) {
+            shotTelemetryDao?.upsert(telemetry.copy(brewEntryId = id))
+        }
+        onDataMutated()
+        return id
+    }
+
+    fun observeTelemetryForBrew(brewId: Long): Flow<ShotTelemetryEntity?> {
+        return shotTelemetryDao?.observeByBrewId(brewId) ?: kotlinx.coroutines.flow.flowOf(null)
+    }
+
+    suspend fun getImportedMeticulousShotIds(): Set<String> {
+        return brewDao.getAllMeticulousShotIds().toSet()
+    }
+
+    suspend fun hasMeticulousShot(shotId: String): Boolean {
+        return brewDao.getByMeticulousShotId(shotId) != null
     }
 
     suspend fun updateBrew(entry: BrewEntryEntity) {

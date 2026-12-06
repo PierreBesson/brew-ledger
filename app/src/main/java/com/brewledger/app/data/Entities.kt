@@ -62,7 +62,9 @@ data class ShotProfileEntity(
     val targetMaxSec: Double = 34.0,
     val defaultPressure: String = PressureProfile.BAR_9.name,
     val isBuiltIn: Boolean = false,
-    val sortOrder: Int = 100
+    val sortOrder: Int = 100,
+    val meticulousProfileId: String? = null,
+    val meticulousProfileJson: String? = null
 ) {
     val ringScaleMaxSec: Double
         get() = (targetMaxSec + 6.0).coerceAtLeast(30.0)
@@ -81,7 +83,8 @@ data class ShotProfileEntity(
     indices = [
         Index(value = ["coffeeBeanId"]),
         Index(value = ["createdAt"]),
-        Index(value = ["syncUuid"], unique = true)
+        Index(value = ["syncUuid"], unique = true),
+        Index(value = ["meticulousShotId"])
     ]
 )
 data class BrewEntryEntity(
@@ -129,5 +132,33 @@ data class BrewEntryEntity(
     val updatedAt: Long = System.currentTimeMillis(),
     val lastSyncedAt: Long? = null,
     val lastSyncedHash: String? = null,
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    val meticulousShotId: String? = null,
+    val hasShotGraph: Boolean = false
+)
+
+@Entity(
+    tableName = "shot_telemetry",
+    foreignKeys = [
+        ForeignKey(
+            entity = BrewEntryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["brewEntryId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
+data class ShotTelemetryEntity(
+    @PrimaryKey
+    val brewEntryId: Long,
+    val meticulousShotId: String? = null,
+    val profileName: String = "",
+    val profileAuthor: String = "",
+    val profileTemperatureC: Double? = null,
+    val profileFinalWeightG: Double? = null,
+    val profileJson: String? = null,
+    val samplesJson: String = "[]",
+    val peakPressureBar: Double? = null,
+    val peakFlowMlPerSec: Double? = null,
+    val avgTemperatureC: Double? = null
 )

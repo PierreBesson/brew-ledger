@@ -1,0 +1,98 @@
+package com.brewledger.app.meticulous
+
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class MeticulousApiClientTest {
+    private lateinit var server: MockWebServer
+    private lateinit var client: MeticulousApiClient
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        client = MeticulousApiClient()
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun normalizeAndValidateBaseUrl_allowsPrivateLanAndLocalMdnsOnlyForHttp() {
+        assertEquals("http://192.168.1.42", client.normalizeAndValidateBaseUrl("192.168.1.42").getOrThrow())
+        assertEquals("http://10.0.0.15:8080", client.normalizeAndValidateBaseUrl("http://10.0.0.15:8080/").getOrThrow())
+        assertEquals("http://meticulous.local", client.normalizeAndValidateBaseUrl("meticulous.local").getOrThrow())
+        assertEquals("http://localhost:8080", client.normalizeAndValidateBaseUrl("localhost:8080").getOrThrow())
+
+        // Reject public internet hosts over plain HTTP
+        assertTrue(client.normalizeAndValidateBaseUrl("http://example.com").isFailure)
+        assertTrue(client.normalizeAndValidateBaseUrl("8.8.8.8").isFailure)
+        assertTrue(client.normalizeAndValidateBaseUrl("   ").isFailure)
+    }
+
+    @Test
+    fun getDeviceInfo_and_getLastShot_parseExpectedPayloads() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"name":"AromaticEspresso","hostname":"meticulous.local","serial":"MET-001","software_version":"2026M1469"}""")
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("null")
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    [
+                      {
+                        "id": "p-1",
+                        "name": "Simple",
+                        "author": "Lance Hedrick",
+                        "author_id": "lh",
+                        "temperature": 93.0,
+                        "final_weight": 40.0,
+                        "stages": []
+                      }
+                    ]
+                    """.trimIndent()
+                )
+        )
+
+        val baseUrl = server.url("/").toString().trimEnd('/')
+
+        val device = client.getDeviceInfo(baseUrl).getOrThrow()
+        assertEquals("AromaticEspresso", device.name)
+        assertEquals("2026M1469", device.softwareVersion)
+
+        val lastShot = client.getLastShot(baseUrl).getOrThrow()
+        assertNull(lastShot)
+
+        val profiles = client.fetchAllProfiles(baseUrl).getOrThrow()
+        assertEquals(1, profiles.size)
+        assertEquals("Simple", profiles[0].name)
+        assertEquals("Lance Hedrick", profiles[0].author)
+    }
+
+    @Test
+    fun listHistory_handlesHttpErrorGracefully() = runTest {
+        server.enqueue(MockResponse().setResponseCode(500).setBody("internal error"))
+        val baseUrl = server.url("/").toString().trimEnd('/')
+        val res = client.listHistory(baseUrl)
+        assertTrue(res.isFailure)
+        assertNotNull(res.exceptionOrNull()?.message)
+    }
+}

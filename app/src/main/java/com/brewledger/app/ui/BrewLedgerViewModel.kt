@@ -18,7 +18,18 @@ import com.brewledger.app.data.MilkType
 import com.brewledger.app.data.PressureProfile
 import com.brewledger.app.data.ShotProfileEntity
 import com.brewledger.app.data.ShotStyle
+import com.brewledger.app.data.ShotTelemetryEntity
 import com.brewledger.app.data.SuggestedTweak
+import com.brewledger.app.meticulous.DiscoveredMachine
+import com.brewledger.app.meticulous.MeticulousApiClient
+import com.brewledger.app.meticulous.MeticulousConfigState
+import com.brewledger.app.meticulous.MeticulousConfigStore
+import com.brewledger.app.meticulous.MeticulousHistoryEntry
+import com.brewledger.app.meticulous.MeticulousLiveMonitor
+import com.brewledger.app.meticulous.MeticulousLiveState
+import com.brewledger.app.meticulous.MeticulousNsdDiscovery
+import com.brewledger.app.meticulous.MeticulousShotMapper
+import com.brewledger.app.meticulous.ParsedMeticulousShot
 import com.brewledger.app.sync.SheetsSyncEngine
 import com.brewledger.app.sync.SyncConfigState
 import com.brewledger.app.sync.SyncConfigStore
@@ -27,6 +38,7 @@ import com.brewledger.app.sync.SyncStatus
 import com.brewledger.app.sync.SyncWorkScheduler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -96,7 +108,9 @@ data class ActiveBrewState(
     val timerPhase: TimerPhase = TimerPhase.IDLE,
     val timerElapsedMillis: Long = 0L,
     val showStirReminder: Boolean = false,
-    val loadedFromLabel: String? = null
+    val loadedFromLabel: String? = null,
+    val pendingShotTelemetry: ShotTelemetryEntity? = null,
+    val pendingMeticulousShotId: String? = null
 ) {
     val isTimerRunning: Boolean
         get() = timerPhase == TimerPhase.PRE_INFUSION || timerPhase == TimerPhase.EXTRACTING
@@ -119,7 +133,11 @@ class BrewLedgerViewModel(
     private val repository: BrewRepository,
     private val syncConfigStore: SyncConfigStore? = null,
     private val syncEngine: SheetsSyncEngine? = null,
-    private val syncScheduler: SyncWorkScheduler? = null
+    private val syncScheduler: SyncWorkScheduler? = null,
+    private val meticulousConfigStore: MeticulousConfigStore? = null,
+    private val meticulousApiClient: MeticulousApiClient = MeticulousApiClient(),
+    private val meticulousDiscovery: MeticulousNsdDiscovery? = null,
+    private val meticulousMonitor: MeticulousLiveMonitor? = null
 ) : ViewModel() {
 
     val activeBeans: StateFlow<List<CoffeeBeanEntity>> = repository.activeBeans
@@ -139,6 +157,30 @@ class BrewLedgerViewModel(
 
     val syncConfig: StateFlow<SyncConfigState> = syncConfigStore?.state
         ?: MutableStateFlow(SyncConfigState()).asStateFlow()
+
+    val meticulousConfig: StateFlow<MeticulousConfigState> = meticulousConfigStore?.state
+        ?: MutableStateFlow(MeticulousConfigState()).asStateFlow()
+
+    val meticulousLiveState: StateFlow<MeticulousLiveState> = meticulousMonitor?.liveState
+        ?: MutableStateFlow(MeticulousLiveState()).asStateFlow()
+
+    private val _discoveredMachines = MutableStateFlow<List<DiscoveredMachine>>(emptyList())
+    val discoveredMachines: StateFlow<List<DiscoveredMachine>> = _discoveredMachines.asStateFlow()
+
+    private val _isScanningMachines = MutableStateFlow(false)
+    val isScanningMachines: StateFlow<Boolean> = _isScanningMachines.asStateFlow()
+
+    private val _meticulousHistory = MutableStateFlow<List<MeticulousHistoryEntry>>(emptyList())
+    val meticulousHistory: StateFlow<List<MeticulousHistoryEntry>> = _meticulousHistory.asStateFlow()
+
+    private val _importedMeticulousShotIds = MutableStateFlow<Set<String>>(emptySet())
+    val importedMeticulousShotIds: StateFlow<Set<String>> = _importedMeticulousShotIds.asStateFlow()
+
+    private val _isLoadingMeticulous = MutableStateFlow(false)
+    val isLoadingMeticulous: StateFlow<Boolean> = _isLoadingMeticulous.asStateFlow()
+
+    private val _meticulousTestMessage = MutableStateFlow<String?>(null)
+    val meticulousTestMessage: StateFlow<String?> = _meticulousTestMessage.asStateFlow()
 
     val pendingSyncCount: StateFlow<Int> = repository.pendingSyncCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -186,6 +228,7 @@ class BrewLedgerViewModel(
 
     private var timerJob: Job? = null
     private var timerBaseMillis: Long = 0L
+    private var discoveryJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -193,6 +236,16 @@ class BrewLedgerViewModel(
             activeBeans.collect { beans ->
                 if (_activeBrew.value.selectedBeanId == null && beans.isNotEmpty()) {
                     selectBeanForBrewing(beans.first(), autoLoadRecipe = true)
+                }
+            }
+        }
+        meticulousMonitor?.let { monitor ->
+            viewModelScope.launch {
+                monitor.shotCompletedEvents.collect {
+                    val cfg = meticulousConfig.value
+                    if (cfg.isEnabled && cfg.autoFillOnShotComplete && _activeBrew.value.brewMode == BrewMode.ESPRESSO) {
+                        pullLastShotAfterExtraction()
+                    }
                 }
             }
         }
@@ -797,11 +850,17 @@ class BrewLedgerViewModel(
             grinderSnapshot = equip?.grinder.orEmpty(),
             basketSnapshot = if (isFilter) state.filterPaper.label else equip?.basket.orEmpty(),
             waterSnapshot = waterLabel,
-            createdAt = System.currentTimeMillis()
+            createdAt = System.currentTimeMillis(),
+            meticulousShotId = if (isFilter) null else state.pendingMeticulousShotId,
+            hasShotGraph = !isFilter && state.pendingShotTelemetry != null
         )
 
         viewModelScope.launch {
-            repository.logBrew(entry)
+            if (!isFilter && state.pendingShotTelemetry != null) {
+                repository.logBrewWithTelemetry(entry, state.pendingShotTelemetry)
+            } else {
+                repository.logBrew(entry)
+            }
             _activeBrew.value = if (isFilter) {
                 ActiveBrewState(
                     brewMode = BrewMode.FILTER,
@@ -1005,11 +1064,377 @@ class BrewLedgerViewModel(
         }
     }
 
+    // === Meticulous Espresso Integration ===
+
+    fun observeShotTelemetry(brewId: Long): Flow<ShotTelemetryEntity?> =
+        repository.observeTelemetryForBrew(brewId)
+
+    fun clearPendingShotTelemetry() {
+        val dismissedId = _activeBrew.value.pendingMeticulousShotId
+        if (!dismissedId.isNullOrBlank()) {
+            meticulousConfigStore?.update { it.copy(lastAutoFilledShotId = dismissedId) }
+        }
+        _activeBrew.update {
+            it.copy(pendingShotTelemetry = null, pendingMeticulousShotId = null)
+        }
+    }
+
+    fun startMeticulousMonitoringIfEnabled() {
+        val cfg = meticulousConfig.value
+        if (cfg.isEnabled && cfg.baseUrl.isNotBlank()) {
+            meticulousMonitor?.start(viewModelScope, cfg.baseUrl)
+            if (cfg.autoFillOnShotComplete) {
+                checkAndAutoPullFreshShotOnForeground()
+            }
+        } else {
+            meticulousMonitor?.stop(disabled = !cfg.isEnabled)
+        }
+    }
+
+    private fun checkAndAutoPullFreshShotOnForeground() {
+        val cfg = meticulousConfig.value
+        val active = _activeBrew.value
+        if (!cfg.isEnabled || !cfg.autoFillOnShotComplete || cfg.baseUrl.isBlank()) return
+        if (active.brewMode != BrewMode.ESPRESSO || active.isTimerRunning || active.pendingShotTelemetry != null) return
+
+        viewModelScope.launch {
+            val entry = meticulousApiClient.getLastShot(cfg.baseUrl).getOrNull() ?: return@launch
+            val parsed = MeticulousShotMapper.mapHistoryEntry(entry, _activeBrew.value.doseGrams)
+            val shotId = parsed.shotId ?: return@launch
+            if (shotId == meticulousConfig.value.lastAutoFilledShotId) return@launch
+            if (repository.hasMeticulousShot(shotId)) return@launch
+            if (!MeticulousShotMapper.isFreshShot(parsed.timestampMillis)) return@launch
+
+            meticulousConfigStore?.update { it.copy(lastAutoFilledShotId = shotId) }
+            applyParsedShotToActiveBrew(parsed, sourceLabel = "Meticulous • ${parsed.profileName}")
+            _snackbarMessage.value = "Auto-filled latest shot (${parsed.profileName} • ${BrewMath.formatGrams(parsed.yieldGrams)} in ${BrewMath.formatSeconds(parsed.timeSeconds)})"
+        }
+    }
+
+    private fun pullLastShotAfterExtraction() {
+        val cfg = meticulousConfig.value
+        if (cfg.baseUrl.isBlank()) return
+        val previousSeenId = cfg.lastAutoFilledShotId ?: _activeBrew.value.pendingMeticulousShotId
+
+        viewModelScope.launch {
+            // Meticulous backend can take ~0.5–2s after `extracting=false` to commit the shot to SQLite.
+            val retryDelaysMs = listOf(800L, 1_200L, 1_800L)
+            for (waitMs in retryDelaysMs) {
+                delay(waitMs)
+                val entry = meticulousApiClient.getLastShot(cfg.baseUrl).getOrNull() ?: continue
+                val parsed = MeticulousShotMapper.mapHistoryEntry(entry, _activeBrew.value.doseGrams)
+                val shotId = parsed.shotId
+                if (shotId != null && shotId == previousSeenId) continue
+                if (shotId != null && repository.hasMeticulousShot(shotId)) return@launch
+
+                if (shotId != null) {
+                    meticulousConfigStore?.update { it.copy(lastAutoFilledShotId = shotId) }
+                }
+                applyParsedShotToActiveBrew(parsed, sourceLabel = "Meticulous • ${parsed.profileName}")
+                _snackbarMessage.value = "Auto-filled from Meticulous (${parsed.profileName} • ${BrewMath.formatGrams(parsed.yieldGrams)} in ${BrewMath.formatSeconds(parsed.timeSeconds)})"
+                return@launch
+            }
+        }
+    }
+
+    fun stopMeticulousMonitoring() {
+        stopMeticulousDiscovery()
+        meticulousMonitor?.stop(disabled = !meticulousConfig.value.isEnabled)
+    }
+
+    fun setMeticulousEnabled(enabled: Boolean) {
+        meticulousConfigStore?.update { it.copy(isEnabled = enabled) }
+        if (enabled) {
+            startMeticulousMonitoringIfEnabled()
+        } else {
+            stopMeticulousDiscovery()
+            meticulousMonitor?.stop(disabled = true)
+            clearPendingShotTelemetry()
+        }
+    }
+
+    fun setMeticulousAutoFill(enabled: Boolean) {
+        meticulousConfigStore?.update { it.copy(autoFillOnShotComplete = enabled) }
+    }
+
+    fun setMeticulousBaseUrl(rawUrl: String, machineName: String? = null) {
+        val normalized = meticulousApiClient.normalizeAndValidateBaseUrl(rawUrl).getOrElse {
+            rawUrl.trim()
+        }
+        meticulousConfigStore?.update {
+            it.copy(
+                baseUrl = normalized,
+                machineName = machineName ?: it.machineName
+            )
+        }
+        if (meticulousConfig.value.isEnabled && normalized.isNotBlank()) {
+            meticulousMonitor?.start(viewModelScope, normalized)
+        }
+    }
+
+    fun startMeticulousDiscovery() {
+        val discovery = meticulousDiscovery ?: return
+        discoveryJob?.cancel()
+        _isScanningMachines.value = true
+        discoveryJob = viewModelScope.launch {
+            try {
+                discovery.discoverMachines().collect { machines ->
+                    _discoveredMachines.value = machines
+                }
+            } finally {
+                _isScanningMachines.value = false
+            }
+        }
+    }
+
+    fun stopMeticulousDiscovery() {
+        discoveryJob?.cancel()
+        discoveryJob = null
+        _isScanningMachines.value = false
+    }
+
+    fun testMeticulousConnection(urlOverride: String? = null) {
+        val targetUrl = urlOverride ?: meticulousConfig.value.baseUrl
+        viewModelScope.launch {
+            _isLoadingMeticulous.value = true
+            _meticulousTestMessage.value = null
+            val normalized = meticulousApiClient.normalizeAndValidateBaseUrl(targetUrl).getOrElse { err ->
+                _isLoadingMeticulous.value = false
+                _meticulousTestMessage.value = err.message ?: "Invalid URL"
+                _snackbarMessage.value = err.message ?: "Invalid Meticulous address"
+                return@launch
+            }
+            val result = meticulousApiClient.getDeviceInfo(normalized)
+            _isLoadingMeticulous.value = false
+            result.onSuccess { info ->
+                val name = info.name.ifBlank { info.hostname.ifBlank { "Meticulous" } }
+                val fw = info.softwareVersion ?: info.firmware ?: ""
+                meticulousConfigStore?.update {
+                    it.copy(
+                        baseUrl = normalized,
+                        machineName = name,
+                        lastConnectedAtMillis = System.currentTimeMillis()
+                    )
+                }
+                _meticulousTestMessage.value = buildString {
+                    append("Connected to $name")
+                    if (fw.isNotBlank()) append(" ($fw)")
+                }
+                _snackbarMessage.value = _meticulousTestMessage.value
+                if (meticulousConfig.value.isEnabled) {
+                    meticulousMonitor?.start(viewModelScope, normalized)
+                }
+            }.onFailure { err ->
+                val msg = err.message ?: "Could not reach Meticulous machine"
+                _meticulousTestMessage.value = msg
+                _snackbarMessage.value = msg
+            }
+        }
+    }
+
+    fun pullLastShotFromMeticulous(silentIfEmpty: Boolean = false) {
+        val baseUrl = meticulousConfig.value.baseUrl
+        if (baseUrl.isBlank()) {
+            if (!silentIfEmpty) _snackbarMessage.value = "Set your Meticulous machine address in Beans & Gear first"
+            return
+        }
+        viewModelScope.launch {
+            _isLoadingMeticulous.value = true
+            val result = meticulousApiClient.getLastShot(baseUrl)
+            _isLoadingMeticulous.value = false
+            result.onSuccess { entry ->
+                if (entry == null) {
+                    if (!silentIfEmpty) _snackbarMessage.value = "No recent shot found on Meticulous"
+                    return@onSuccess
+                }
+                val parsed = MeticulousShotMapper.mapHistoryEntry(entry, _activeBrew.value.doseGrams)
+                parsed.shotId?.let { id ->
+                    meticulousConfigStore?.update { it.copy(lastAutoFilledShotId = id) }
+                }
+                applyParsedShotToActiveBrew(parsed, sourceLabel = "Meticulous • ${parsed.profileName}")
+                _snackbarMessage.value = "Auto-filled from Meticulous (${parsed.profileName} • ${BrewMath.formatGrams(parsed.yieldGrams)} in ${BrewMath.formatSeconds(parsed.timeSeconds)})"
+            }.onFailure { err ->
+                if (!silentIfEmpty) {
+                    _snackbarMessage.value = err.message ?: "Failed to fetch last shot from Meticulous"
+                }
+            }
+        }
+    }
+
+    fun syncProfilesFromMeticulous() {
+        val baseUrl = meticulousConfig.value.baseUrl
+        if (baseUrl.isBlank()) {
+            _snackbarMessage.value = "Set your Meticulous machine address first"
+            return
+        }
+        viewModelScope.launch {
+            _isLoadingMeticulous.value = true
+            val result = meticulousApiClient.fetchAllProfiles(baseUrl)
+            _isLoadingMeticulous.value = false
+            result.onSuccess { profiles ->
+                val dose = _activeBrew.value.doseGrams
+                var count = 0
+                profiles.filter { it.name.isNotBlank() }.forEachIndexed { idx, profile ->
+                    val entity = MeticulousShotMapper.mapProfileToEntity(
+                        profile = profile,
+                        defaultDoseGrams = dose,
+                        sortOrder = 200 + idx
+                    )
+                    repository.upsertMeticulousProfile(entity)
+                    count++
+                }
+                _snackbarMessage.value = "Synced $count Meticulous profile${if (count == 1) "" else "s"}"
+            }.onFailure { err ->
+                _snackbarMessage.value = err.message ?: "Failed to sync profiles from Meticulous"
+            }
+        }
+    }
+
+    fun loadMeticulousHistory() {
+        val baseUrl = meticulousConfig.value.baseUrl
+        if (baseUrl.isBlank()) return
+        viewModelScope.launch {
+            _isLoadingMeticulous.value = true
+            _importedMeticulousShotIds.value = repository.getImportedMeticulousShotIds()
+            val result = meticulousApiClient.listHistory(baseUrl, maxResults = 30)
+            _isLoadingMeticulous.value = false
+            result.onSuccess { list ->
+                _meticulousHistory.value = list
+            }.onFailure { err ->
+                _snackbarMessage.value = err.message ?: "Could not load Meticulous shot history"
+            }
+        }
+    }
+
+    fun importMeticulousHistoryShot(summaryEntry: MeticulousHistoryEntry, loadIntoBrewInstead: Boolean = false) {
+        val baseUrl = meticulousConfig.value.baseUrl
+        viewModelScope.launch {
+            _isLoadingMeticulous.value = true
+            val fullEntry = if (!summaryEntry.data.isNullOrEmpty()) {
+                summaryEntry
+            } else {
+                val idToFetch = summaryEntry.id.ifBlank { summaryEntry.dbKey?.toString().orEmpty() }
+                if (idToFetch.isBlank() || baseUrl.isBlank()) {
+                    summaryEntry
+                } else {
+                    meticulousApiClient.fetchShotsByIds(baseUrl, listOf(idToFetch))
+                        .getOrNull()
+                        ?.firstOrNull()
+                        ?: summaryEntry
+                }
+            }
+            _isLoadingMeticulous.value = false
+
+            val parsed = MeticulousShotMapper.mapHistoryEntry(fullEntry, _activeBrew.value.doseGrams)
+            if (loadIntoBrewInstead) {
+                applyParsedShotToActiveBrew(parsed, sourceLabel = "Meticulous • ${parsed.profileName}")
+                _snackbarMessage.value = "Loaded ${parsed.profileName} into Brew tab"
+            } else {
+                saveParsedShotDirectly(parsed)
+                _importedMeticulousShotIds.value = repository.getImportedMeticulousShotIds()
+            }
+        }
+    }
+
+    fun importMeticulousShotFile(rawJson: String, loadIntoBrewInstead: Boolean = false) {
+        viewModelScope.launch {
+            val parsedResult = MeticulousShotMapper.parseShotFile(rawJson, _activeBrew.value.doseGrams)
+            parsedResult.onSuccess { parsed ->
+                if (loadIntoBrewInstead) {
+                    applyParsedShotToActiveBrew(parsed, sourceLabel = "Imported log • ${parsed.profileName}")
+                    _snackbarMessage.value = "Loaded ${parsed.profileName} into Brew tab"
+                } else {
+                    saveParsedShotDirectly(parsed)
+                    _importedMeticulousShotIds.value = repository.getImportedMeticulousShotIds()
+                }
+            }.onFailure { err ->
+                _snackbarMessage.value = err.message ?: "Could not parse Meticulous shot file"
+            }
+        }
+    }
+
+    private suspend fun applyParsedShotToActiveBrew(parsed: ParsedMeticulousShot, sourceLabel: String) {
+        val savedProfile = parsed.mappedProfile?.let { repository.upsertMeticulousProfile(it) }
+        _activeBrew.update { state ->
+            state.copy(
+                brewMode = BrewMode.ESPRESSO,
+                selectedProfileKey = savedProfile?.profileKey ?: state.selectedProfileKey,
+                selectedProfileName = savedProfile?.name ?: parsed.profileName,
+                selectedProfileDescription = savedProfile?.description ?: state.selectedProfileDescription,
+                pressureProfile = parsed.pressureProfile,
+                yieldGrams = parsed.yieldGrams,
+                timeSeconds = parsed.timeSeconds,
+                preInfusionSeconds = parsed.preInfusionSeconds,
+                temperatureCelsius = parsed.temperatureCelsius,
+                timerPhase = TimerPhase.DONE,
+                timerElapsedMillis = (parsed.timeSeconds * 1000.0).toLong(),
+                loadedFromLabel = sourceLabel,
+                pendingShotTelemetry = parsed.telemetry,
+                pendingMeticulousShotId = parsed.shotId
+            )
+        }
+    }
+
+    private suspend fun saveParsedShotDirectly(parsed: ParsedMeticulousShot) {
+        val shotId = parsed.shotId
+        if (shotId != null && repository.hasMeticulousShot(shotId)) {
+            _snackbarMessage.value = "Shot already imported in Past Brews"
+            return
+        }
+        val savedProfile = parsed.mappedProfile?.let { repository.upsertMeticulousProfile(it) }
+        val state = _activeBrew.value
+        val selectedBean = allBeans.value.firstOrNull { it.id == state.selectedBeanId }
+        val equip = equipment.value
+        val waterLabel = buildList {
+            equip?.waterProfile?.takeIf { it.isNotBlank() }?.let { add(it) }
+            equip?.waterTdsPpm?.let { add("$it ppm") }
+        }.joinToString(" • ")
+
+        val machineName = meticulousConfig.value.machineName.ifBlank {
+            equip?.machine?.ifBlank { "Meticulous Espresso" } ?: "Meticulous Espresso"
+        }
+
+        val entry = BrewEntryEntity(
+            coffeeBeanId = selectedBean?.id,
+            coffeeNameSnapshot = selectedBean?.name ?: state.customCoffeeName.ifBlank { "House Coffee" },
+            roasterSnapshot = selectedBean?.roaster.orEmpty(),
+            brewMethod = BrewMode.ESPRESSO.name,
+            shotStyle = savedProfile?.name ?: parsed.profileName,
+            pressureProfile = parsed.pressureProfile.name,
+            drinkType = DrinkType.ESPRESSO.name,
+            milkType = MilkType.NONE.name,
+            grindSize = state.grindSize.ifBlank { "—" },
+            doseGrams = state.doseGrams,
+            yieldGrams = parsed.yieldGrams,
+            preInfusionSeconds = parsed.preInfusionSeconds,
+            timeSeconds = parsed.timeSeconds,
+            temperatureCelsius = parsed.temperatureCelsius,
+            machineSnapshot = machineName,
+            grinderSnapshot = equip?.grinder.orEmpty(),
+            basketSnapshot = equip?.basket.orEmpty(),
+            waterSnapshot = waterLabel,
+            createdAt = parsed.timestampMillis,
+            meticulousShotId = shotId,
+            hasShotGraph = parsed.telemetry.samplesJson.length > 2
+        )
+        repository.logBrewWithTelemetry(entry, parsed.telemetry)
+        _snackbarMessage.value = "Imported ${parsed.profileName} (${BrewMath.formatGrams(parsed.yieldGrams)} in ${BrewMath.formatSeconds(parsed.timeSeconds)})"
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopMeticulousMonitoring()
+    }
+
     class Factory(
         private val repository: BrewRepository,
         private val syncConfigStore: SyncConfigStore? = null,
         private val syncEngine: SheetsSyncEngine? = null,
-        private val syncScheduler: SyncWorkScheduler? = null
+        private val syncScheduler: SyncWorkScheduler? = null,
+        private val meticulousConfigStore: MeticulousConfigStore? = null,
+        private val meticulousApiClient: MeticulousApiClient = MeticulousApiClient(),
+        private val meticulousDiscovery: MeticulousNsdDiscovery? = null,
+        private val meticulousMonitor: MeticulousLiveMonitor? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1017,7 +1442,11 @@ class BrewLedgerViewModel(
                 repository = repository,
                 syncConfigStore = syncConfigStore,
                 syncEngine = syncEngine,
-                syncScheduler = syncScheduler
+                syncScheduler = syncScheduler,
+                meticulousConfigStore = meticulousConfigStore,
+                meticulousApiClient = meticulousApiClient,
+                meticulousDiscovery = meticulousDiscovery,
+                meticulousMonitor = meticulousMonitor
             ) as T
         }
     }

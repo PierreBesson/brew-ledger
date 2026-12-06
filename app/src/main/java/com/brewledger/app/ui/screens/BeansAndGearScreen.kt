@@ -72,6 +72,18 @@ import com.brewledger.app.data.EquipmentProfileEntity
 import com.brewledger.app.data.PourSchedulePreferences
 import com.brewledger.app.data.RoastLevel
 import com.brewledger.app.data.SavedPourStep
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.WifiFind
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Switch
+import com.brewledger.app.meticulous.DiscoveredMachine
+import com.brewledger.app.meticulous.MeticulousConfigState
+import com.brewledger.app.meticulous.MeticulousConnectionStatus
+import com.brewledger.app.meticulous.MeticulousLiveState
 import com.brewledger.app.ui.i18n.BeanLocalizer
 import com.brewledger.app.ui.i18n.LocalStrings
 import com.brewledger.app.ui.i18n.roastLevelLabel
@@ -97,6 +109,21 @@ fun BeansAndGearScreen(
     onSaveBean: (CoffeeBeanEntity, Boolean) -> Unit,
     onDeleteBean: (CoffeeBeanEntity) -> Unit,
     onSaveEquipment: (EquipmentProfileEntity) -> Unit,
+    meticulousConfig: MeticulousConfigState = MeticulousConfigState(),
+    meticulousLiveState: MeticulousLiveState = MeticulousLiveState(),
+    discoveredMachines: List<DiscoveredMachine> = emptyList(),
+    isScanningMachines: Boolean = false,
+    isLoadingMeticulous: Boolean = false,
+    meticulousTestMessage: String? = null,
+    onToggleMeticulousEnabled: (Boolean) -> Unit = {},
+    onToggleMeticulousAutoFill: (Boolean) -> Unit = {},
+    onSaveMeticulousUrl: (String, String?) -> Unit = { _, _ -> },
+    onTestMeticulousConnection: (String) -> Unit = {},
+    onStartMeticulousScan: () -> Unit = {},
+    onStopMeticulousScan: () -> Unit = {},
+    onSyncMeticulousProfiles: () -> Unit = {},
+    onOpenMeticulousImport: () -> Unit = {},
+    onPickMeticulousShotFile: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
@@ -374,6 +401,27 @@ fun BeansAndGearScreen(
                     }
                 }
             }
+        }
+
+        // Opt-In Meticulous Espresso Integration (collapsed to a single switch when disabled)
+        item(key = "meticulous-integration") {
+            MeticulousSettingsCard(
+                config = meticulousConfig,
+                liveState = meticulousLiveState,
+                discoveredMachines = discoveredMachines,
+                isScanning = isScanningMachines,
+                isLoading = isLoadingMeticulous,
+                testMessage = meticulousTestMessage,
+                onToggleEnabled = onToggleMeticulousEnabled,
+                onToggleAutoFill = onToggleMeticulousAutoFill,
+                onSaveUrl = onSaveMeticulousUrl,
+                onTestConnection = onTestMeticulousConnection,
+                onStartScan = onStartMeticulousScan,
+                onStopScan = onStopMeticulousScan,
+                onSyncProfiles = onSyncMeticulousProfiles,
+                onOpenImport = onOpenMeticulousImport,
+                onPickShotFile = onPickMeticulousShotFile
+            )
         }
 
         // Filter Pour Schedule Editor
@@ -1078,4 +1126,264 @@ private fun localMillisToUtcPickerMillis(localMillis: Long): Long {
 private fun utcPickerMillisToLocalStartOfDay(utcMillis: Long): Long {
     val utcDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
     return utcDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+}
+
+@Composable
+private fun MeticulousSettingsCard(
+    config: MeticulousConfigState,
+    liveState: MeticulousLiveState,
+    discoveredMachines: List<DiscoveredMachine>,
+    isScanning: Boolean,
+    isLoading: Boolean,
+    testMessage: String?,
+    onToggleEnabled: (Boolean) -> Unit,
+    onToggleAutoFill: (Boolean) -> Unit,
+    onSaveUrl: (String, String?) -> Unit,
+    onTestConnection: (String) -> Unit,
+    onStartScan: () -> Unit,
+    onStopScan: () -> Unit,
+    onSyncProfiles: () -> Unit,
+    onOpenImport: () -> Unit,
+    onPickShotFile: () -> Unit
+) {
+    var addressInput by remember(config.baseUrl) { mutableStateOf(config.baseUrl) }
+    val isConnected = liveState.status == MeticulousConnectionStatus.CONNECTED ||
+        liveState.status == MeticulousConnectionStatus.EXTRACTING
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        border = BorderStroke(
+            width = if (config.isEnabled && isConnected) 1.5.dp else 1.dp,
+            color = if (config.isEnabled && isConnected) {
+                DialedInGreen.copy(alpha = 0.6f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Sensors,
+                        contentDescription = null,
+                        tint = if (config.isEnabled && isConnected) DialedInGreen else MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Meticulous Espresso",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = when {
+                                !config.isEnabled -> "Optional Wi-Fi auto-fill & shot graphs"
+                                isConnected -> "Connected • ${liveState.machineName.ifBlank { config.machineName.ifBlank { config.baseUrl } }}"
+                                config.baseUrl.isNotBlank() -> config.machineName.ifBlank { config.baseUrl }
+                                else -> "Enter machine IP or scan local Wi-Fi"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (config.isEnabled && isConnected) DialedInGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = config.isEnabled,
+                    onCheckedChange = onToggleEnabled
+                )
+            }
+
+            AnimatedVisibility(visible = config.isEnabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = addressInput,
+                            onValueChange = { addressInput = it },
+                            label = { Text("Machine IP / Hostname") },
+                            placeholder = { Text("192.168.1.50 or meticulous.local") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { if (isScanning) onStopScan() else onStartScan() },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (isScanning) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Filled.WifiFind, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isScanning) "Stop Scan" else "Scan Wi-Fi", maxLines = 1)
+                        }
+                        Button(
+                            onClick = {
+                                onSaveUrl(addressInput, null)
+                                onTestConnection(addressInput)
+                            },
+                            enabled = addressInput.isNotBlank() && !isLoading,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (isLoading) "Testing…" else "Test & Save", maxLines = 1)
+                        }
+                    }
+
+                    if (discoveredMachines.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "DISCOVERED ON LOCAL WI-FI",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            discoveredMachines.forEach { machine ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            addressInput = machine.baseUrl
+                                            onSaveUrl(machine.baseUrl, machine.name)
+                                            onTestConnection(machine.baseUrl)
+                                            onStopScan()
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = machine.name,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = machine.baseUrl,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Text(
+                                            text = "Use",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!testMessage.isNullOrBlank()) {
+                        Text(
+                            text = testMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (testMessage.startsWith("Connected")) DialedInGreen else MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Auto-fill Brew tab after shots",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Captures yield, time, temp, profile & shot graph",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = config.autoFillOnShotComplete,
+                            onCheckedChange = onToggleAutoFill
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = onSyncProfiles,
+                            enabled = config.baseUrl.isNotBlank() && !isLoading,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Sync Profiles", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                        FilledTonalButton(
+                            onClick = onOpenImport,
+                            enabled = !isLoading,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Import Logs", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onPickShotFile,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.FileOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import Local .shot.json File")
+                    }
+                }
+            }
+        }
+    }
 }

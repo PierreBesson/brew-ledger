@@ -74,6 +74,12 @@ interface ShotProfileDao {
     @Query("SELECT * FROM shot_profiles ORDER BY sortOrder ASC, id ASC")
     fun observeAllProfiles(): Flow<List<ShotProfileEntity>>
 
+    @Query("SELECT * FROM shot_profiles WHERE meticulousProfileId = :profileId LIMIT 1")
+    suspend fun getByMeticulousProfileId(profileId: String): ShotProfileEntity?
+
+    @Query("SELECT * FROM shot_profiles WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun getByName(name: String): ShotProfileEntity?
+
     @Query("SELECT COUNT(*) FROM shot_profiles")
     suspend fun countProfiles(): Int
 
@@ -88,6 +94,21 @@ interface ShotProfileDao {
 }
 
 @Dao
+interface ShotTelemetryDao {
+    @Query("SELECT * FROM shot_telemetry WHERE brewEntryId = :brewEntryId LIMIT 1")
+    fun observeByBrewId(brewEntryId: Long): Flow<ShotTelemetryEntity?>
+
+    @Query("SELECT * FROM shot_telemetry WHERE brewEntryId = :brewEntryId LIMIT 1")
+    suspend fun getByBrewId(brewEntryId: Long): ShotTelemetryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(telemetry: ShotTelemetryEntity)
+
+    @Query("DELETE FROM shot_telemetry WHERE brewEntryId = :brewEntryId")
+    suspend fun deleteByBrewId(brewEntryId: Long)
+}
+
+@Dao
 interface BrewEntryDao {
     @Query("SELECT * FROM brew_entries WHERE isDeleted = 0 ORDER BY createdAt DESC")
     fun observeAllBrews(): Flow<List<BrewEntryEntity>>
@@ -97,6 +118,12 @@ interface BrewEntryDao {
 
     @Query("SELECT * FROM brew_entries WHERE syncUuid = :syncUuid LIMIT 1")
     suspend fun getBySyncUuid(syncUuid: String): BrewEntryEntity?
+
+    @Query("SELECT * FROM brew_entries WHERE meticulousShotId = :shotId AND isDeleted = 0 LIMIT 1")
+    suspend fun getByMeticulousShotId(shotId: String): BrewEntryEntity?
+
+    @Query("SELECT meticulousShotId FROM brew_entries WHERE meticulousShotId IS NOT NULL AND isDeleted = 0")
+    suspend fun getAllMeticulousShotIds(): List<String>
 
     @Query("SELECT COUNT(*) FROM brew_entries WHERE isDeleted = 1 OR lastSyncedAt IS NULL OR updatedAt > lastSyncedAt")
     fun observePendingBrewSyncCount(): Flow<Int>

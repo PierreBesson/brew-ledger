@@ -11,6 +11,10 @@ import com.brewledger.app.alerts.AlertPreferences
 import com.brewledger.app.alerts.BrewAlertEngine
 import com.brewledger.app.data.NextDialInPreferences
 import com.brewledger.app.data.PourSchedulePreferences
+import com.brewledger.app.meticulous.MeticulousApiClient
+import com.brewledger.app.meticulous.MeticulousLiveMonitor
+import com.brewledger.app.meticulous.MeticulousNsdDiscovery
+import com.brewledger.app.meticulous.MeticulousPreferences
 import com.brewledger.app.sync.SheetsSyncEngine
 import com.brewledger.app.sync.SyncScheduler
 import com.brewledger.app.sync.SyncStatus
@@ -68,6 +72,22 @@ class BrewLedgerApplication : Application() {
         SyncScheduler(this)
     }
 
+    val meticulousPreferences: MeticulousPreferences by lazy {
+        MeticulousPreferences(this)
+    }
+
+    val meticulousApiClient: MeticulousApiClient by lazy {
+        MeticulousApiClient()
+    }
+
+    val meticulousNsdDiscovery: MeticulousNsdDiscovery by lazy {
+        MeticulousNsdDiscovery(this)
+    }
+
+    val meticulousLiveMonitor: MeticulousLiveMonitor by lazy {
+        MeticulousLiveMonitor(meticulousApiClient)
+    }
+
     val sheetsSyncEngine: SheetsSyncEngine by lazy {
         SheetsSyncEngine(
             beanDao = database.coffeeBeanDao(),
@@ -84,6 +104,7 @@ class BrewLedgerApplication : Application() {
             equipmentDao = database.equipmentDao(),
             brewDao = database.brewEntryDao(),
             shotProfileDao = database.shotProfileDao(),
+            shotTelemetryDao = database.shotTelemetryDao(),
             substanceCatalogProvider = { SubstanceCatalogLoader.loadFromAssets(this) },
             onDataMutated = {
                 if (syncPreferences.state.value.isAutoSyncEnabled) {

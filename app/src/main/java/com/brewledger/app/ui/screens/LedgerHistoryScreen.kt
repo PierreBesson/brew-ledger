@@ -92,6 +92,13 @@ import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.brewledger.app.data.ShotTelemetryEntity
+import com.brewledger.app.ui.components.ShotGraphCard
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
@@ -116,6 +123,9 @@ fun LedgerHistoryScreen(
     onRepeatBrew: (BrewEntryEntity) -> Unit,
     onUpdateBrew: (BrewEntryEntity) -> Unit,
     onDeleteBrew: (BrewEntryEntity) -> Unit,
+    meticulousEnabled: Boolean = false,
+    onOpenMeticulousImport: () -> Unit = {},
+    observeShotTelemetry: (Long) -> Flow<ShotTelemetryEntity?> = { flowOf(null) },
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
@@ -290,6 +300,21 @@ fun LedgerHistoryScreen(
                         },
                         label = { Text(strings.favoritesMetric) }
                     )
+                    if (meticulousEnabled) {
+                        FilterChip(
+                            selected = false,
+                            onClick = onOpenMeticulousImport,
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Filled.CloudDownload,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("Import") }
+                        )
+                    }
                 }
 
                 if (beans.size > 1) {
@@ -405,8 +430,12 @@ fun LedgerHistoryScreen(
 
     inspectedBrew?.let { entry ->
         val latestEntry = allBrews.firstOrNull { it.id == entry.id } ?: entry
+        val telemetry by remember(latestEntry.id) {
+            observeShotTelemetry(latestEntry.id)
+        }.collectAsStateWithLifecycle(initialValue = null)
         BrewDetailSheet(
             brew = latestEntry,
+            telemetry = telemetry,
             onDismiss = { inspectedBrew = null },
             onRepeat = {
                 inspectedBrew = null
@@ -884,6 +913,13 @@ private fun BrewLedgerCard(
                         contentColor = DialedInGreen
                     )
                 }
+                if (brew.hasShotGraph) {
+                    SmallBadge(
+                        text = "Graph",
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
             }
 
             if (deltas.isNotEmpty()) {
@@ -963,6 +999,7 @@ private fun SmallBadge(
 @Composable
 private fun BrewDetailSheet(
     brew: BrewEntryEntity,
+    telemetry: ShotTelemetryEntity?,
     onDismiss: () -> Unit,
     onRepeat: () -> Unit,
     onSaveUpdated: (BrewEntryEntity) -> Unit,
@@ -1046,6 +1083,10 @@ private fun BrewDetailSheet(
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
+            }
+
+            if (telemetry != null) {
+                ShotGraphCard(telemetry = telemetry)
             }
 
             Surface(

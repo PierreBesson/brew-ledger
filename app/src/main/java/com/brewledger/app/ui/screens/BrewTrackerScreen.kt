@@ -142,6 +142,12 @@ import com.brewledger.app.ui.i18n.extractionLabel
 import com.brewledger.app.ui.i18n.extractionShortLabel
 import com.brewledger.app.ui.i18n.milkTypeLabel
 import com.brewledger.app.ui.theme.DialedInGreen
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Sensors
+import com.brewledger.app.meticulous.MeticulousConfigState
+import com.brewledger.app.meticulous.MeticulousConnectionStatus
+import com.brewledger.app.meticulous.MeticulousLiveState
+import com.brewledger.app.ui.components.ShotGraphCard
 import com.brewledger.app.ui.theme.ExtractionBalancedColor
 import com.brewledger.app.ui.theme.ExtractionOverColor
 import com.brewledger.app.ui.theme.ExtractionUnderColor
@@ -202,6 +208,12 @@ fun BrewTrackerScreen(
     onGoToEvaluation: () -> Unit,
     onGoToExtraction: () -> Unit,
     onLogShot: () -> Unit,
+    meticulousConfig: MeticulousConfigState = MeticulousConfigState(),
+    meticulousLiveState: MeticulousLiveState = MeticulousLiveState(),
+    isLoadingMeticulous: Boolean = false,
+    onPullLastMeticulousShot: () -> Unit = {},
+    onOpenMeticulousImport: () -> Unit = {},
+    onClearPendingShotTelemetry: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
@@ -637,6 +649,16 @@ fun BrewTrackerScreen(
                 )
             }
 
+            if (meticulousConfig.isEnabled) {
+                MeticulousLiveStrip(
+                    config = meticulousConfig,
+                    liveState = meticulousLiveState,
+                    isLoading = isLoadingMeticulous,
+                    onPullLast = onPullLastMeticulousShot,
+                    onOpenImport = onOpenMeticulousImport
+                )
+            }
+
             ShotTimerHeroCard(
                 state = state,
                 targetBloomSec = if (state.isTimerRunning) targetBloomSecForRun else state.preInfusionSeconds,
@@ -648,6 +670,13 @@ fun BrewTrackerScreen(
                 onUpdatePreInfusion = onUpdatePreInfusion,
                 onUpdateTime = onUpdateTime
             )
+
+            state.pendingShotTelemetry?.let { pendingTelemetry ->
+                ShotGraphCard(
+                    telemetry = pendingTelemetry,
+                    onDismiss = onClearPendingShotTelemetry
+                )
+            }
         }
 
         editingProfile?.let { profileToEdit ->
@@ -2667,6 +2696,109 @@ private fun ShotProfileEditorSheet(
             }
 
             Spacer(Modifier.height(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun MeticulousLiveStrip(
+    config: MeticulousConfigState,
+    liveState: MeticulousLiveState,
+    isLoading: Boolean,
+    onPullLast: () -> Unit,
+    onOpenImport: () -> Unit
+) {
+    val isExtracting = liveState.status == MeticulousConnectionStatus.EXTRACTING
+    val isConnected = liveState.status == MeticulousConnectionStatus.CONNECTED || isExtracting
+    val statusDotColor = when (liveState.status) {
+        MeticulousConnectionStatus.EXTRACTING -> ExtractionUnderColor
+        MeticulousConnectionStatus.CONNECTED -> DialedInGreen
+        MeticulousConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (isExtracting) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isConnected) statusDotColor.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(statusDotColor)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = when {
+                        isExtracting -> "Meticulous • ${liveState.activeProfileName.ifBlank { "Pulling…" }}"
+                        isConnected -> liveState.machineName.ifBlank { config.machineName.ifBlank { "Meticulous Connected" } }
+                        config.baseUrl.isBlank() -> "Meticulous • Set Wi-Fi IP in Beans & Gear"
+                        else -> "${config.machineName.ifBlank { "Meticulous" }} • Offline"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (isExtracting) {
+                    Text(
+                        text = String.format(
+                            Locale.US,
+                            "%.1f bar • %.1f mL/s • %.1fg • %.0fs",
+                            liveState.pressureBar,
+                            liveState.flowMlPerSec,
+                            liveState.weightGrams,
+                            liveState.elapsedSeconds
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+            FilledTonalButton(
+                onClick = onPullLast,
+                enabled = !isLoading && config.baseUrl.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Sensors,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = if (isLoading) "…" else "Pull Last",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            IconButton(
+                onClick = onOpenImport,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CloudDownload,
+                    contentDescription = "Import Meticulous log",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
