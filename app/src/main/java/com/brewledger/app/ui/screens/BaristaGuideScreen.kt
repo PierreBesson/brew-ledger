@@ -104,7 +104,7 @@ fun BaristaGuideScreen(
     }
     var selectedDiagnosisIndex by remember { mutableStateOf(0) }
     val selected = diagnoses[selectedDiagnosisIndex.coerceIn(0, diagnoses.lastIndex)]
-    var selectedSensoryScore by remember { mutableStateOf(5) }
+    var selectedSensoryDimension by remember { mutableStateOf(SensoryDimension.SWEETNESS) }
     var settingsExpanded by remember { mutableStateOf(false) }
 
     Column(
@@ -190,10 +190,10 @@ fun BaristaGuideScreen(
             }
         }
 
-        // Interactive Color-Coded Sensory Scale (1–5) Quadrant Card
+        // Interactive Color-Coded Sensory Scale (1–5) by Category
         SensoryScaleCompassCard(
-            selectedScore = selectedSensoryScore,
-            onSelectScore = { selectedSensoryScore = it }
+            selectedDimension = selectedSensoryDimension,
+            onSelectDimension = { selectedSensoryDimension = it }
         )
 
         // Substance Filter V60 5-Pour Method (Line-by-Line)
@@ -373,11 +373,15 @@ fun BaristaGuideScreen(
 
 @Composable
 private fun SensoryScaleCompassCard(
-    selectedScore: Int,
-    onSelectScore: (Int) -> Unit
+    selectedDimension: SensoryDimension,
+    onSelectDimension: (SensoryDimension) -> Unit
 ) {
     val strings = LocalStrings.current
-    val activeColor = SENSORY_SCORE_COLORS[(selectedScore - 1).coerceIn(0, 4)]
+    val bands = listOf(
+        Triple(listOf(1, 2), SENSORY_SCORE_COLORS[0], DialInGuideData.sensoryScoreHint(selectedDimension, 1, strings.language)),
+        Triple(listOf(3), SENSORY_SCORE_COLORS[2], DialInGuideData.sensoryScoreHint(selectedDimension, 3, strings.language)),
+        Triple(listOf(4, 5), SENSORY_SCORE_COLORS[4], DialInGuideData.sensoryScoreHint(selectedDimension, 5, strings.language))
+    )
 
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -402,113 +406,77 @@ private fun SensoryScaleCompassCard(
                 Text(strings.sensoryScaleTitle, style = MaterialTheme.typography.titleLarge)
             }
 
-            // 5 Color-Coded Circular Score Selector (1 -> 5)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                (1..5).forEach { score ->
-                    val scoreColor = SENSORY_SCORE_COLORS[score - 1]
-                    val isSelected = score == selectedScore
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isSelected) scoreColor else scoreColor.copy(alpha = 0.14f),
-                        border = BorderStroke(
-                            width = if (isSelected) 2.5.dp else 1.dp,
-                            color = scoreColor
-                        ),
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .clickable { onSelectScore(score) }
+            // 4 Sensory Category Tabs (2x2)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SensoryDimension.entries.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = score.toString(),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) Color.White else scoreColor
+                        pair.forEach { dim ->
+                            FilterChip(
+                                selected = selectedDimension == dim,
+                                onClick = { onSelectDimension(dim) },
+                                label = {
+                                    Text(
+                                        text = DialInGuideData.sensoryDimensionName(dim, strings.language),
+                                        fontWeight = if (selectedDimension == dim) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
             }
 
-            // 5-Segment Color Progression Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                (1..5).forEach { score ->
-                    val scoreColor = SENSORY_SCORE_COLORS[score - 1]
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(if (score == selectedScore) 5.dp else 3.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(
-                                if (score <= selectedScore) scoreColor
-                                else scoreColor.copy(alpha = 0.22f)
-                            )
-                    )
-                }
-            }
-
-            // 2x2 Quadrant Sensory Grid showing exact descriptor for the selected score
-            val dims = SensoryDimension.entries
+            // 1 -> 5 Color-Coded Scale with Description per Band for the Selected Category
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                dims.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                bands.forEach { (scores, bandColor, rawHint) ->
+                    val cleanDesc = rawHint
+                        .substringAfter("：", rawHint.substringAfter(": ", rawHint))
+                        .trim()
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, bandColor.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        pair.forEach { dim ->
-                            val rawHint = DialInGuideData.sensoryScoreHint(dim, selectedScore, strings.language)
-                            val cleanDesc = rawHint
-                                .substringAfter("：", rawHint.substringAfter(": ", rawHint))
-                                .trim()
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(1.dp, activeColor.copy(alpha = 0.35f)),
-                                modifier = Modifier.weight(1f)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                scores.forEach { score ->
+                                    val c = SENSORY_SCORE_COLORS[score - 1]
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(c),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .background(activeColor),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = selectedScore.toString(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.White,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
                                         Text(
-                                            text = DialInGuideData.sensoryDimensionName(dim, strings.language),
-                                            style = MaterialTheme.typography.labelLarge,
+                                            text = score.toString(),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
-                                    Text(
-                                        text = cleanDesc,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                             }
+                            Text(
+                                text = cleanDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -522,9 +490,9 @@ private fun SubstanceFilterMethodCard(language: AppLanguage) {
     val strings = LocalStrings.current
     val specs = listOf("12g", "200g", "91°C", "Hario V60", "CAFEC Abaca", "2GH/1KH", "3:00–3:15")
     val prepNote = when (language) {
-        AppLanguage.FRENCH -> "Rincer le filtre avec 100g d'eau • Versements rapides de 3–4s en spirale."
-        AppLanguage.CHINESE -> "100g 热水润湿滤纸 • 每段快速 3–4 秒螺旋注水。"
-        AppLanguage.ENGLISH -> "Rinse paper with 100g water • Fast 3–4s spiral pours."
+        AppLanguage.FRENCH -> "Versements rapides de 3–4s en spirale."
+        AppLanguage.CHINESE -> "每段快速 3–4 秒螺旋注水。"
+        AppLanguage.ENGLISH -> "Fast 3–4s spiral pours."
     }
 
     Card(
@@ -647,17 +615,17 @@ private fun SubstanceEspressoMethodCard(
         AppLanguage.FRENCH -> listOf(
             "Préparation" to "Panier propre et sec, répartition à la paume, irrigateur Hog une fois, puis tassage droit.",
             "Repos" to "1 semaine après torréfaction en filtre, 10+ jours en espresso ; congeler les doses au pic.",
-            "Dégustation" to "Sentir la mouture sèche, bien mélanger la tasse, goûter chaud → tiède → froid."
+            "Dégustation" to "Bien mélanger la tasse, goûter chaud → tiède → froid."
         )
         AppLanguage.CHINESE -> listOf(
             "粉饼准备" to "保持粉碗干燥洁净，手掌轻拍布粉，Hog 针一次进出后水平压粉。",
             "养豆建议" to "手冲养豆 1 周、意式 10 天以上；赏味巅峰期冷冻分装单份豆。",
-            "品鉴仪式" to "先闻干香，充分搅拌咖啡液，按热 → 温 → 凉顺序品尝。"
+            "品鉴仪式" to "充分搅拌咖啡液，按热 → 温 → 凉顺序品尝。"
         )
         AppLanguage.ENGLISH -> listOf(
             "Puck Prep" to "Clean dry basket, palm tap distribution, Hog puck irrigator once in & out, then level tamp.",
             "Resting" to "Rest 1 week after roast for filter, 10+ days for espresso; freeze peak doses.",
-            "Tasting" to "Smell dry grounds, stir the cup well, and taste hot → warm → cool."
+            "Tasting" to "Stir the cup well and taste hot → warm → cool."
         )
     }
     val linkLabel = when (language) {

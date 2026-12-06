@@ -627,15 +627,41 @@ private fun BeanLedgerCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                // Process pill comes BEFORE flavor profile pill
+                if (localized.process.isNotBlank()) {
+                    BeanInfoPill(
+                        text = localized.process,
+                        leadingIcon = if (localized.processCategory.isNotBlank()) {
+                            {
+                                com.brewledger.app.ui.components.ProcessTagIcon(
+                                    processCategory = localized.processCategory
+                                )
+                            }
+                        } else {
+                            null
+                        }
+                    )
+                }
+                val flavorLabel = BeanLocalizer.flavorProfileLabel(localized.flavorProfile, strings.language)
+                if (flavorLabel.isNotBlank()) {
+                    BeanInfoPill(
+                        text = flavorLabel,
+                        leadingIcon = {
+                            com.brewledger.app.ui.components.FlavorTagIcon(
+                                flavorProfile = localized.flavorProfile
+                            )
+                        }
+                    )
+                }
                 BeanInfoPill(
                     text = if (storage == BeanStorageState.FROZEN) "❄ ${strings.storageStateLabel(storage)}"
                     else strings.storageStateLabel(storage),
                     highlighted = storage == BeanStorageState.FROZEN
                 )
                 BeanInfoPill(strings.roastLevelLabel(roast))
-                if (localized.process.isNotBlank()) BeanInfoPill(localized.process)
                 if (localized.variety.isNotBlank()) BeanInfoPill(localized.variety)
                 BeanInfoPill("$shotCount ${if (shotCount == 1) strings.brewSingular else strings.brewPlural}")
             }
@@ -706,20 +732,30 @@ private fun BeanLedgerCard(
 }
 
 @Composable
-private fun BeanInfoPill(text: String, highlighted: Boolean = false) {
+private fun BeanInfoPill(
+    text: String,
+    highlighted: Boolean = false,
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = if (highlighted) MaterialTheme.colorScheme.secondaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (highlighted) MaterialTheme.colorScheme.onSecondaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            leadingIcon?.invoke()
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (highlighted) MaterialTheme.colorScheme.onSecondaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal
+            )
+        }
     }
 }
 

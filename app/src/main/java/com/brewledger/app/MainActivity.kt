@@ -121,7 +121,7 @@ import kotlinx.coroutines.launch
 enum class BrewTab(val label: String, val icon: ImageVector) {
     BREW("Brew", Icons.Filled.Timer),
     LEDGER("Log", Icons.Filled.History),
-    BEANS("Beans", Icons.Filled.Coffee),
+    BEANS("Beans", com.brewledger.app.ui.components.CoffeeBeansIcon),
     GUIDE("Guide", Icons.AutoMirrored.Filled.MenuBook)
 }
 

@@ -15,18 +15,25 @@ data class BeanTranslationEntry(
     val tastingNotes: String
 )
 
+data class BeanMetaEntry(
+    val processCategory: String = "",
+    val flavorProfile: String = ""
+)
+
 data class LocalizedBeanView(
     val name: String,
     val roaster: String,
     val origin: String,
     val process: String,
     val variety: String,
-    val tastingNotes: String
+    val tastingNotes: String,
+    val processCategory: String = "",
+    val flavorProfile: String = ""
 )
 
 /**
  * Backward-compatible multilingual localizer (EN / FR / ZH) for preset Substance Café
- * beans and common specialty-coffee tags. Reads i18n blocks directly from
+ * beans and common specialty-coffee tags. Reads i18n & metadata blocks directly from
  * assets/substance_coffees.json so existing Room DB rows, beanIds, and custom user beans
  * require zero schema migration.
  */
@@ -38,6 +45,10 @@ object BeanLocalizer {
     @Volatile
     private var translationsByEnglishName: Map<String, Map<String, BeanTranslationEntry>> = emptyMap()
 
+    // Keyed by lowercase English name -> BeanMetaEntry
+    @Volatile
+    private var metaByEnglishName: Map<String, BeanMetaEntry> = emptyMap()
+
     fun initialize(context: Context) {
         val raw = runCatching {
             context.assets.open(ASSET_FILE).bufferedReader().use { it.readText() }
@@ -47,6 +58,7 @@ object BeanLocalizer {
 
     fun loadFromJson(rawJson: String) {
         val map = mutableMapOf<String, Map<String, BeanTranslationEntry>>()
+        val metaMap = mutableMapOf<String, BeanMetaEntry>()
         runCatching {
             val root = json.parseToJsonElement(rawJson).jsonObject
             val coffees = root["coffees"]?.jsonArray ?: return
@@ -54,6 +66,13 @@ object BeanLocalizer {
                 val item = runCatching { elem.jsonObject }.getOrNull() ?: continue
                 val enName = item["name"]?.jsonPrimitive?.content?.trim().orEmpty()
                 if (enName.isEmpty()) continue
+                val key = enName.lowercase(Locale.ROOT)
+                val procCat = item["processCategory"]?.jsonPrimitive?.content?.trim().orEmpty()
+                val flavProf = item["flavorProfile"]?.jsonPrimitive?.content?.trim().orEmpty()
+                if (procCat.isNotEmpty() || flavProf.isNotEmpty()) {
+                    metaMap[key] = BeanMetaEntry(processCategory = procCat, flavorProfile = flavProf)
+                }
+
                 val i18nObj = item["i18n"]?.let { runCatching { it.jsonObject }.getOrNull() } ?: continue
                 val perLocale = mutableMapOf<String, BeanTranslationEntry>()
                 for (code in listOf("fr", "zh")) {
@@ -65,23 +84,77 @@ object BeanLocalizer {
                     )
                 }
                 if (perLocale.isNotEmpty()) {
-                    map[enName.lowercase(Locale.ROOT)] = perLocale
+                    map[key] = perLocale
                 }
             }
         }
         translationsByEnglishName = map
+        metaByEnglishName = metaMap
     }
 
     fun localize(bean: CoffeeBeanEntity, language: AppLanguage): LocalizedBeanView {
         val entry = lookupEntry(bean.name, language)
+        val meta = metaByEnglishName[bean.name.trim().lowercase(Locale.ROOT)]
+        val resolvedProcessCat = meta?.processCategory?.takeIf { it.isNotBlank() }
+            ?: inferProcessCategory(bean.process, bean.name)
+        val resolvedFlavor = meta?.flavorProfile?.takeIf { it.isNotBlank() }
+            ?: inferFlavorProfile(bean.tastingNotes)
         return LocalizedBeanView(
             name = entry?.name?.takeIf { it.isNotBlank() } ?: bean.name,
             roaster = localizeRoaster(bean.roaster, language),
             origin = entry?.origin?.takeIf { it.isNotBlank() } ?: bean.origin,
             process = localizeProcess(bean.process, language),
             variety = localizeVariety(bean.variety, language),
-            tastingNotes = entry?.tastingNotes?.takeIf { it.isNotBlank() } ?: bean.tastingNotes
+            tastingNotes = entry?.tastingNotes?.takeIf { it.isNotBlank() } ?: bean.tastingNotes,
+            processCategory = resolvedProcessCat,
+            flavorProfile = resolvedFlavor
         )
+    }
+
+    fun flavorProfileLabel(flavorProfile: String, language: AppLanguage): String =
+        when (flavorProfile.lowercase(Locale.ROOT)) {
+            "floral" -> when (language) {
+                AppLanguage.CHINESE -> "花香"
+                AppLanguage.FRENCH -> "Floral"
+                AppLanguage.ENGLISH -> "Floral"
+            }
+            "fruity" -> when (language) {
+                AppLanguage.CHINESE -> "果香"
+                AppLanguage.FRENCH -> "Fruité"
+                AppLanguage.ENGLISH -> "Fruity"
+            }
+            "chocolate" -> when (language) {
+                AppLanguage.CHINESE -> "巧克力"
+                AppLanguage.FRENCH -> "Chocolat"
+                AppLanguage.ENGLISH -> "Chocolate"
+            }
+            else -> ""
+        }
+
+    fun inferProcessCategory(process: String, name: String = ""): String {
+        val text = "$process $name".lowercase(Locale.ROOT)
+        return when {
+            listOf("honey", "miel", "蜜处理").any { it in text } -> "honey"
+            listOf("hybrid", "hybride", "carbonic", "anaerobic", "anaérobie", "thermal", "cm").any { it in text } -> "hybrid"
+            listOf("natural", "nature", "umbra", "shade dried", "日晒").any { it in text } -> "natural"
+            listOf("washed", "lavé", "lave", "crd", "drd", "水洗").any { it in text } -> "washed"
+            else -> ""
+        }
+    }
+
+    fun inferFlavorProfile(tastingNotes: String): String {
+        val text = tastingNotes.lowercase(Locale.ROOT)
+        if (text.isBlank()) return ""
+        val floral = listOf("floral", "jasmine", "jasmin", "violet", "rose", "blossom", "flower", "bergamot", "bergamote", "earl grey", "fleur", "茉莉", "花香").count { it in text }
+        val fruity = listOf("fruit", "peach", "pêche", "mango", "mangue", "berry", "strawberry", "fraise", "blueberry", "myrtille", "passion", "lychee", "litchi", "orange", "papaya", "guava", "cherry", "grapefruit", "nectarine", "jackfruit", "果香", "白桃", "芒果", "草莓").count { it in text }
+        val choco = listOf("chocolate", "chocolat", "cocoa", "cacao", "caramel", "hazelnut", "noisette", "praline", "nutty", "toffee", "可可", "巧克力", "焦糖").count { it in text }
+        val best = maxOf(floral, fruity, choco)
+        return when {
+            best == 0 -> ""
+            floral == best -> "floral"
+            fruity == best -> "fruity"
+            else -> "chocolate"
+        }
     }
 
     fun localizeCoffeeName(rawName: String, language: AppLanguage): String {
@@ -253,9 +326,9 @@ object BeanLocalizer {
         val lower = rawLabel.lowercase(Locale.ROOT)
         return when {
             lower.contains("loaded from ledger") -> when (language) {
-                AppLanguage.CHINESE -> "已从历史记录加载配方"
-                AppLanguage.FRENCH -> "Recette chargée depuis le journal"
-                AppLanguage.ENGLISH -> rawLabel
+                AppLanguage.CHINESE -> "已从历史记录加载参数"
+                AppLanguage.FRENCH -> "Paramètres chargés depuis le journal"
+                AppLanguage.ENGLISH -> "Settings loaded from log"
             }
             lower.contains("substance v60") -> when (language) {
                 AppLanguage.CHINESE -> "Substance V60 预设 • 12g → 200g • 5段"
@@ -268,14 +341,14 @@ object BeanLocalizer {
                 AppLanguage.ENGLISH -> rawLabel
             }
             lower.contains("dialed-in") -> when (language) {
-                AppLanguage.CHINESE -> "已加载上次调好的配方"
-                AppLanguage.FRENCH -> "Dernière recette réglée chargée"
-                AppLanguage.ENGLISH -> rawLabel
+                AppLanguage.CHINESE -> "已应用你调好的参数"
+                AppLanguage.FRENCH -> "Vos paramètres validés appliqués"
+                AppLanguage.ENGLISH -> "Your dialed-in settings applied"
             }
             lower.contains("last brew") -> when (language) {
-                AppLanguage.CHINESE -> "已加载上次冲煮配方"
-                AppLanguage.FRENCH -> "Dernière recette chargée"
-                AppLanguage.ENGLISH -> rawLabel
+                AppLanguage.CHINESE -> "已应用你上次的参数"
+                AppLanguage.FRENCH -> "Vos derniers paramètres appliqués"
+                AppLanguage.ENGLISH -> "Your last brew settings applied"
             }
             else -> rawLabel
         }

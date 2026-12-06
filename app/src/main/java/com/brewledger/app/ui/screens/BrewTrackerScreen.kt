@@ -148,7 +148,7 @@ import com.brewledger.app.ui.theme.ExtractionUnderColor
 import com.brewledger.app.ui.theme.GoldStarColor
 import java.util.Locale
 
-private val PUCK_PREP_OPTIONS = listOf("WDT", "Blind Shaker", "Hog")
+private val PUCK_PREP_OPTIONS = listOf("WDT", "Hog")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2285,7 +2285,7 @@ private fun ShotTimerHeroCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Bloom ${BrewMath.formatSeconds(state.preInfusionSeconds)}",
+                        text = "${strings.bloomLabel} ${BrewMath.formatSeconds(state.preInfusionSeconds)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2297,7 +2297,7 @@ private fun ShotTimerHeroCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Total",
+                        text = strings.statTotal,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

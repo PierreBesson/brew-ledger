@@ -28,7 +28,9 @@
           "origin": "巴拿马 — 新瑞士产区 (Nueva Suiza)",
           "tastingNotes": ""
         }
-      }
+      },
+      "processCategory": "washed",
+      "flavorProfile": ""
     },
     {
       "name": "Ethiopia Bedaye",
@@ -55,7 +57,9 @@
           "origin": "埃塞俄比亚 — 古吉 (Guji)",
           "tastingNotes": "热饮：甜感馥郁如糖浆——白桃、伯爵红茶（佛手柑）、芒果。\n放凉：满口多汁芒果香。"
         }
-      }
+      },
+      "processCategory": "natural",
+      "flavorProfile": "fruity"
     },
     {
       "name": "Ethiopia Dini",
@@ -82,7 +86,9 @@
           "origin": "埃塞俄比亚 — 耶加雪菲",
           "tastingNotes": "热饮：果香充沛，醇厚度饱满。\n放凉：草莓、热带水果、蜜饯甜橙，尾韵带有红草莓与草莓干的香气。"
         }
-      }
+      },
+      "processCategory": "natural",
+      "flavorProfile": "fruity"
     },
     {
       "name": "Panama Elida Estate Loma washed CRD",
@@ -109,7 +115,9 @@
           "origin": "巴拿马 — 波奎特 (Boquete)",
           "tastingNotes": "热饮：花香与热带果香交织，如同卡玛果汁，果汁感强且极其干净。\n温凉：层次丰富、糖浆感十足，宛如醇厚蜂蜜伴随迷人的核果酸质。\n冷饮：呈现出小柑橘或柚子的清香。"
         }
-      }
+      },
+      "processCategory": "washed",
+      "flavorProfile": "floral"
     },
     {
       "name": "Panama Morgan Estate Terroir",
@@ -136,7 +144,9 @@
           "origin": "巴拿马 — 沃肯 (Volcán)",
           "tastingNotes": "热饮：酸质明亮迷人，多汁顺口。\n温凉：浮现白桃、大黄与西柚风味。\n冷饮：绽放出沉静而浓郁的茉莉花香。"
         }
-      }
+      },
+      "processCategory": "washed",
+      "flavorProfile": "floral"
     },
     {
       "name": "Panama Finca Deborah Umbra",
@@ -163,7 +173,9 @@
           "origin": "巴拿马 — 沃肯 (Volcán)",
           "tastingNotes": "热饮：充满荔枝、芒果与百香果的浓郁果香。\n温凉：化作最纯粹的果汁感与一抹草莓清甜；杯中极致干净，毫无杂味或野性发酵感。\n冷饮：释放出木瓜香气，余韵呈现糖浆般的持久回甘，几乎零发酵感。"
         }
-      }
+      },
+      "processCategory": "natural",
+      "flavorProfile": "fruity"
     },
     {
       "name": "Panama Mi Finquita Chibor Lot 126",
@@ -190,7 +202,9 @@
           "origin": "巴拿马 — 波奎特 / 洛斯波索斯",
           "tastingNotes": "热饮：花香馥郁甜美，宛如茉莉。\n温凉：展现出丰富的层次感与直白纯粹的表达，保持着极高的清澈度与纯净感；热带果味不重，以优雅花香为主，并带有迷人的白油桃风味。"
         }
-      }
+      },
+      "processCategory": "washed",
+      "flavorProfile": "floral"
     },
     {
       "name": "Panama Auromar Firestone",
@@ -217,7 +231,9 @@
           "origin": "巴拿马 — 坎德拉 (Candela)",
           "tastingNotes": "热饮：茉莉花香中带着红色浆果的气息。\n温热：展现出红果、莓果与柑橘花香，口感非常干净。\n冷饮：回归纯粹的茉莉花香。"
         }
-      }
+      },
+      "processCategory": "washed",
+      "flavorProfile": "floral"
     },
     {
       "name": "Panama Auromar Catalina",
@@ -244,7 +260,9 @@
           "origin": "巴拿马 — 波奎特 (Boquete)",
           "tastingNotes": "热饮：细腻内敛，带有清甜与香料感——柠檬草与菠萝蜜。\n温热：呈现出芒果、百香果与水蜜桃般的风味。\n冷饮：纯粹的芒果与百香果调性。"
         }
-      }
+      },
+      "processCategory": "natural",
+      "flavorProfile": "fruity"
     },
     {
       "name": "Panama Elida Estate Vuelta washed DRD",
@@ -271,7 +289,9 @@
           "origin": "巴拿马 — 波奎特 (Boquete)",
           "tastingNotes": "热饮：如同醇厚的水蜜桃与香草，愉悦且直白，带有甜感、焦糖与香草气息；杯中极其干净且酸质优美。\n温凉：浮现白桃、伯爵佛手柑茶与茉莉花香。"
         }
-      }
+      },
+      "processCategory": "washed",
+      "flavorProfile": "floral"
     },
     {
       "name": "Panama Hacienda La Esmeralda Fundador",
@@ -298,7 +318,9 @@
           "origin": "巴拿马 — 波奎特 (Boquete)",
           "tastingNotes": "热饮：甜美复杂，如同一捧盛开的茉莉花束。\n温热：绽放出番石榴、柚子与玫瑰芬芳，令人满口生津。\n冷饮：呈现出水蜜桃、茉莉、香草与木瓜风味，带有糖浆般的醇厚度。"
         }
-      }
+      },
+      "processCategory": "washed",
+      "flavorProfile": "floral"
     }
   ]
 }

@@ -792,6 +792,7 @@ private fun BrewLedgerCard(
                 }
             }
 
+            val strings = LocalStrings.current
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer
@@ -802,13 +803,13 @@ private fun BrewLedgerCard(
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    LedgerStatColumn("GRIND", brew.grindSize)
+                    LedgerStatColumn(strings.statGrind, brew.grindSize)
                     LedgerStatColumn(
-                        if (isFilter) "DOSE → WATER" else "DOSE → YIELD",
+                        if (isFilter) "${strings.statDose} → ${strings.statWater}" else "${strings.statDose} → ${strings.statYield}",
                         "${BrewMath.formatGrams(brew.doseGrams)} → ${BrewMath.formatGrams(brew.yieldGrams)}"
                     )
                     LedgerStatColumn(
-                        "TIME",
+                        strings.statTotal,
                         when {
                             isFilter -> BrewMath.formatMinSec(brew.timeSeconds)
                             brew.preInfusionSeconds >= 1.0 ->
@@ -816,11 +817,10 @@ private fun BrewLedgerCard(
                             else -> BrewMath.formatSeconds(brew.timeSeconds)
                         }
                     )
-                    LedgerStatColumn("TEMP", BrewMath.formatTemp(brew.temperatureCelsius))
+                    LedgerStatColumn(strings.statTemp, BrewMath.formatTemp(brew.temperatureCelsius))
                 }
             }
 
-            val strings = LocalStrings.current
             val avgScore = DialInGuideData.averageSensoryScore(
                 brew.sweetness,
                 brew.clarity,

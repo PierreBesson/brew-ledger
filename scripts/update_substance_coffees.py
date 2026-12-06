@@ -238,6 +238,45 @@ def scrape_substance_coffees() -> tuple[dict, list[str]]:
     }, needs_translation
 
 
+def infer_process_category(process: str, name: str = "") -> str:
+    text = f"{process} {name}".lower()
+    if any(k in text for k in ("honey", "miel")):
+        return "honey"
+    if any(k in text for k in ("hybrid", "hybride", "carbonic", "anaerobic", "anaérobie", "thermal", "experimental", "cm")):
+        return "hybrid"
+    if any(k in text for k in ("natural", "nature", "umbra", "shade dried", "日晒")):
+        return "natural"
+    if any(k in text for k in ("washed", "lavé", "lave", "crd", "drd", "水洗")):
+        return "washed"
+    return ""
+
+
+def infer_flavor_profile(tasting_notes: str) -> str:
+    text = tasting_notes.lower()
+    if not text.strip():
+        return ""
+    scores = {
+        "floral": sum(text.count(k) for k in ("floral", "jasmine", "jasmin", "violet", "rose", "blossom", "flower", "bergamot", "bergamote", "earl grey", "fleur", "茉莉", "花香")),
+        "fruity": sum(text.count(k) for k in ("fruit", "peach", "pêche", "mango", "mangue", "berry", "berries", "strawberry", "fraise", "blueberry", "myrtille", "passion", "lychee", "litchi", "orange", "papaya", "guava", "cherry", "grapefruit", "nectarine", "jackfruit", "果香", "白桃", "芒果", "草莓")),
+        "chocolate": sum(text.count(k) for k in ("chocolate", "chocolat", "cocoa", "cacao", "caramel", "hazelnut", "noisette", "praline", "nutty", "toffee", "可可", "巧克力", "焦糖")),
+    }
+    best_key, best_score = max(scores.items(), key=lambda kv: kv[1])
+    return best_key if best_score > 0 else ""
+
+
+def enrich_metadata(path: Path) -> int:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for coffee in data.get("coffees", []):
+        coffee["processCategory"] = infer_process_category(
+            coffee.get("process", ""),
+            coffee.get("name", ""),
+        )
+        coffee["flavorProfile"] = infer_flavor_profile(coffee.get("tastingNotes", ""))
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"Enriched processCategory & flavorProfile for {len(data.get('coffees', []))} coffees.")
+    return 0
+
+
 def check_translations(path: Path) -> int:
     data = json.loads(path.read_text(encoding="utf-8"))
     missing_entries: list[str] = []
@@ -264,12 +303,22 @@ def main() -> int:
         action="store_true",
         help="Verify that all coffees in substance_coffees.json have complete FR/ZH translations.",
     )
+    parser.add_argument(
+        "--enrich-meta",
+        action="store_true",
+        help="Recompute processCategory and flavorProfile metadata for existing substance_coffees.json.",
+    )
     args = parser.parse_args()
 
     if args.check_translations:
         return check_translations(OUTPUT_PATH)
+    if args.enrich_meta:
+        return enrich_metadata(OUTPUT_PATH)
 
     data, needs_translation = scrape_substance_coffees()
+    for coffee in data.get("coffees", []):
+        coffee["processCategory"] = infer_process_category(coffee.get("process", ""), coffee.get("name", ""))
+        coffee["flavorProfile"] = infer_flavor_profile(coffee.get("tastingNotes", ""))
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\nWrote {len(data['coffees'])} coffees to {OUTPUT_PATH}")
