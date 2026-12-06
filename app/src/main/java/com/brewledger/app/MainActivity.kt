@@ -407,7 +407,13 @@ fun BrewLedgerApp(
                 onStopTimer = viewModel::stopShotTimer,
                 onResetTimer = viewModel::resetShotTimer,
                 onDismissStirReminder = viewModel::dismissStirReminder,
-                onLogShot = viewModel::logCurrentShot,
+                onGoToEvaluation = viewModel::goToEvaluation,
+                onGoToExtraction = viewModel::goToExtraction,
+                onLogShot = {
+                    viewModel.logCurrentShot {
+                        selectedTab = BrewTab.LEDGER
+                    }
+                },
                 modifier = Modifier
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)

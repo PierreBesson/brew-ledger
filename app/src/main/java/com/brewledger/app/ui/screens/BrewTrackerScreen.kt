@@ -33,6 +33,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -78,6 +80,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,6 +113,7 @@ import com.brewledger.app.data.ShotProfileEntity
 import com.brewledger.app.data.ShotStyle
 import com.brewledger.app.data.SuggestedTweak
 import com.brewledger.app.ui.ActiveBrewState
+import com.brewledger.app.ui.BrewStep
 import com.brewledger.app.ui.TimerPhase
 import com.brewledger.app.ui.components.CoffeeBeansIcon
 import com.brewledger.app.ui.theme.DialedInGreen
@@ -161,6 +165,8 @@ fun BrewTrackerScreen(
     onStopTimer: () -> Unit,
     onResetTimer: () -> Unit,
     onDismissStirReminder: () -> Unit,
+    onGoToEvaluation: () -> Unit,
+    onGoToExtraction: () -> Unit,
     onLogShot: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -169,6 +175,7 @@ fun BrewTrackerScreen(
     val isFilter = state.brewMode == BrewMode.FILTER
     var beanMenuExpanded by remember { mutableStateOf(false) }
     var sensoryExpanded by remember { mutableStateOf(false) }
+    var technicalExpanded by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<ShotProfileEntity?>(null) }
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -190,13 +197,75 @@ fun BrewTrackerScreen(
         }
     }
 
+    val scrollState = rememberScrollState()
+    LaunchedEffect(state.brewStep) {
+        scrollState.scrollTo(0)
+        if (state.brewStep == BrewStep.EXTRACTION) {
+            sensoryExpanded = false
+            technicalExpanded = false
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // 2-Step Brew Workflow Bar: 1. Extraction <-> 2. Evaluation
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val onExtraction = state.brewStep == BrewStep.EXTRACTION
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (onExtraction) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onGoToExtraction() }
+                ) {
+                    Text(
+                        text = "1. Extraction",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (onExtraction) FontWeight.Bold else FontWeight.Medium,
+                        color = if (onExtraction) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (!onExtraction) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onGoToEvaluation() }
+                ) {
+                    Text(
+                        text = "2. Evaluation",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (!onExtraction) FontWeight.Bold else FontWeight.Medium,
+                        color = if (!onExtraction) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
+            }
+        }
+
+        if (state.brewStep == BrewStep.EXTRACTION) {
         // Active Coffee Bean Selector Card
         Card(
             onClick = { beanMenuExpanded = true },
@@ -515,47 +584,6 @@ fun BrewTrackerScreen(
             )
         }
 
-        // Substance Café Tasting Ritual Banner
-        AnimatedVisibility(visible = state.showStirReminder) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isFilter) "Substance V60 Ritual: Swirl & Cool" else "Substance Ritual: Stir & Let Cool",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (isFilter) {
-                                "Remove dripper 10s after bed clears. Taste hot, warm, and cool to follow florals & fruit."
-                            } else {
-                                "Stir thoroughly to homogenize layers, then taste hot and again after 60s as sweetness & florals open up."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                    IconButton(onClick = onDismissStirReminder, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Dismiss reminder",
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-        }
-
         // Core Brew Variables (2x2 Tactile Stepper Grid)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -718,13 +746,6 @@ fun BrewTrackerScreen(
                             label = { Text("Frozen Dose") }
                         )
                     }
-
-                    LedgerMarkRow(
-                        isFavorite = state.isFavorite,
-                        isDialedIn = state.isDialedIn,
-                        onToggleFavorite = onToggleFavorite,
-                        onToggleDialedIn = onToggleDialedIn
-                    )
                 }
             }
         } else {
@@ -846,13 +867,125 @@ fun BrewTrackerScreen(
                             )
                         }
                     }
+                }
+            }
+        }
 
-                    LedgerMarkRow(
-                        isFavorite = state.isFavorite,
-                        isDialedIn = state.isDialedIn,
-                        onToggleFavorite = onToggleFavorite,
-                        onToggleDialedIn = onToggleDialedIn
+        // Step 1 Primary CTA -> Advance to Evaluation
+        Button(
+            onClick = onGoToEvaluation,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        ) {
+            Text(
+                text = "Extraction Complete",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+        }
+        } else {
+        // === STEP 2: EVALUATION ===
+
+        // Compact Brew Summary Card (with quick Edit tap back to Extraction)
+        Card(
+            onClick = onGoToExtraction,
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = selectedBean?.name ?: state.customCoffeeName.ifBlank { "Current Brew" },
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = "Edit extraction",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Edit",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                val timeDisplay = if (isFilter) BrewMath.formatMinSec(state.timeSeconds) else BrewMath.formatSeconds(state.timeSeconds)
+                val ratioDisplay = BrewMath.formatRatio(state.doseGrams, state.yieldGrams)
+                Text(
+                    text = "Grind ${state.grindSize} • ${BrewMath.formatGrams(state.doseGrams)} → ${BrewMath.formatGrams(state.yieldGrams)} ($ratioDisplay) • $timeDisplay • ${BrewMath.formatTemp(state.temperatureCelsius)}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // Substance Café Tasting Ritual Banner
+        AnimatedVisibility(visible = state.showStirReminder) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isFilter) "Substance V60 Ritual: Swirl & Cool" else "Substance Ritual: Stir & Let Cool",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (isFilter) {
+                                "Remove dripper 10s after bed clears. Taste hot, warm, and cool to follow florals & fruit."
+                            } else {
+                                "Stir thoroughly to homogenize layers, then taste hot and again after 60s as sweetness & florals open up."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    IconButton(onClick = onDismissStirReminder, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "Dismiss reminder",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
@@ -970,118 +1103,13 @@ fun BrewTrackerScreen(
             }
         }
 
-        // Expandable Substance Sensory & Refractometer Card
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { sensoryExpanded = !sensoryExpanded },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "SENSORY, COOLING & EY%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Dry aroma, 4D clarity/sweetness, cooled sip & refractometer",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = if (sensoryExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = "Expand sensory section"
-                    )
-                }
-
-                AnimatedVisibility(visible = sensoryExpanded) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                        SensoryRatingRow("Sweetness", state.sweetness) { onSetSensoryScore("sweetness", it) }
-                        SensoryRatingRow("Clarity", state.clarity) { onSetSensoryScore("clarity", it) }
-                        SensoryRatingRow("Acidity", state.acidity) { onSetSensoryScore("acidity", it) }
-                        SensoryRatingRow("Body", state.body) { onSetSensoryScore("body", it) }
-
-                        OutlinedTextField(
-                            value = state.dryAromaNotes,
-                            onValueChange = onUpdateDryAroma,
-                            label = { Text("Dry Grounds Aroma") },
-                            placeholder = { Text("Smell before brewing: floral, peach, jasmine...") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = state.cooledNotes,
-                            onValueChange = onUpdateCooledNotes,
-                            label = { Text("Cooled Sip Evolution") },
-                            placeholder = { Text("How does it open up warm & cool?") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = state.tdsInput,
-                                onValueChange = onUpdateTds,
-                                label = { Text("TDS % (optional)") },
-                                placeholder = { Text(if (isFilter) "e.g., 1.35" else "e.g., 8.5") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "EXTRACTION YIELD",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = state.computedEyPercent?.let {
-                                            String.format(Locale.US, "%.1f%%", it)
-                                        } ?: "—",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // Favorite & Dialed In Marks
+        LedgerMarkRow(
+            isFavorite = state.isFavorite,
+            isDialedIn = state.isDialedIn,
+            onToggleFavorite = onToggleFavorite,
+            onToggleDialedIn = onToggleDialedIn
+        )
 
         // Quick Tasting Notes Input with Speech-to-Text Mic
         OutlinedTextField(
@@ -1129,25 +1157,204 @@ fun BrewTrackerScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Primary Log CTA
-        Button(
-            onClick = onLogShot,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+        // Folded-by-default Card 1: Sensory & Cooling
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Icon(Icons.Filled.CheckCircle, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "Log Shot",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { sensoryExpanded = !sensoryExpanded },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "SENSORY & COOLING (OPTIONAL)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "4D sweetness/clarity/acidity/body, dry aroma & cooled sip",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = if (sensoryExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = "Expand sensory section"
+                    )
+                }
+
+                AnimatedVisibility(visible = sensoryExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        SensoryRatingRow("Sweetness", state.sweetness) { onSetSensoryScore("sweetness", it) }
+                        SensoryRatingRow("Clarity", state.clarity) { onSetSensoryScore("clarity", it) }
+                        SensoryRatingRow("Acidity", state.acidity) { onSetSensoryScore("acidity", it) }
+                        SensoryRatingRow("Body", state.body) { onSetSensoryScore("body", it) }
+
+                        OutlinedTextField(
+                            value = state.dryAromaNotes,
+                            onValueChange = onUpdateDryAroma,
+                            label = { Text("Dry Grounds Aroma") },
+                            placeholder = { Text("Smell before brewing: floral, peach, jasmine...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = state.cooledNotes,
+                            onValueChange = onUpdateCooledNotes,
+                            label = { Text("Cooled Sip Evolution") },
+                            placeholder = { Text("How does it open up warm & cool?") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+
+        // Folded-by-default Card 2: Technical Data (TDS & EY%)
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { technicalExpanded = !technicalExpanded },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "TECHNICAL DATA — TDS & EY% (OPTIONAL)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = state.computedEyPercent?.let {
+                                "TDS ${state.tdsInput}% • EY ${String.format(Locale.US, "%.1f%%", it)}"
+                            } ?: "Refractometer TDS %, Extraction Yield & flow metrics",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = if (technicalExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = "Expand technical data section"
+                    )
+                }
+
+                AnimatedVisibility(visible = technicalExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = state.tdsInput,
+                                onValueChange = onUpdateTds,
+                                label = { Text("TDS %") },
+                                placeholder = { Text(if (isFilter) "e.g., 1.35" else "e.g., 8.5") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "EXTRACTION YIELD",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = state.computedEyPercent?.let {
+                                            String.format(Locale.US, "%.1f%%", it)
+                                        } ?: "—",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Step 2 Bottom Actions: Back to Extraction + Log Shot
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = onGoToExtraction,
+                modifier = Modifier
+                    .weight(0.9f)
+                    .height(54.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Back")
+            }
+            Button(
+                onClick = onLogShot,
+                modifier = Modifier
+                    .weight(1.4f)
+                    .height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Log Shot",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -1856,7 +2063,12 @@ private fun GrindStepperCard(
 
                 BasicTextField(
                     value = grindSize,
-                    onValueChange = { if (it.length <= 8) onValueChange(it) },
+                    onValueChange = { raw ->
+                        val cleaned = raw.replace(',', '.').filter { it.isDigit() || it == '.' }
+                        if (cleaned.count { it == '.' } <= 1 && cleaned.length <= 6) {
+                            onValueChange(cleaned)
+                        }
+                    },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.titleLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1865,7 +2077,7 @@ private fun GrindStepperCard(
                         fontSize = 20.sp
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.secondary),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.width(68.dp)
                 )
 

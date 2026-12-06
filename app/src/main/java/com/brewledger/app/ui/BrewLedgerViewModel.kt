@@ -52,8 +52,13 @@ enum class TimerPhase {
     IDLE, PRE_INFUSION, EXTRACTING, DONE
 }
 
+enum class BrewStep {
+    EXTRACTION, EVALUATION
+}
+
 data class ActiveBrewState(
     val brewMode: BrewMode = BrewMode.ESPRESSO,
+    val brewStep: BrewStep = BrewStep.EXTRACTION,
     val selectedBeanId: Long? = null,
     val customCoffeeName: String = "",
     val shotStyle: ShotStyle = ShotStyle.SUBSTANCE_BLOOMING,
@@ -337,6 +342,7 @@ class BrewLedgerViewModel(
         val entryMode = BrewMode.fromNameOrDefault(entry.brewMethod)
         _activeBrew.update {
             it.copy(
+                brewStep = BrewStep.EXTRACTION,
                 brewMode = entryMode,
                 selectedBeanId = beanId,
                 customCoffeeName = coffeeName,
@@ -718,7 +724,23 @@ class BrewLedgerViewModel(
         }
     }
 
-    fun logCurrentShot() {
+    fun goToEvaluation() {
+        if (_activeBrew.value.isTimerRunning) {
+            stopShotTimer()
+        }
+        _activeBrew.update {
+            it.copy(
+                brewStep = BrewStep.EVALUATION,
+                showStirReminder = it.timeSeconds >= 5.0
+            )
+        }
+    }
+
+    fun goToExtraction() {
+        _activeBrew.update { it.copy(brewStep = BrewStep.EXTRACTION) }
+    }
+
+    fun logCurrentShot(onLogged: () -> Unit = {}) {
         val state = _activeBrew.value
         val selectedBean = allBeans.value.firstOrNull { it.id == state.selectedBeanId }
         val equip = equipment.value
@@ -778,21 +800,29 @@ class BrewLedgerViewModel(
 
         viewModelScope.launch {
             repository.logBrew(entry)
-            _activeBrew.update {
-                it.copy(
-                    dryAromaNotes = "",
-                    tastingNotes = "",
-                    cooledNotes = "",
-                    tdsInput = "",
-                    sweetness = 0,
-                    clarity = 0,
-                    acidity = 0,
-                    body = 0,
-                    isFavorite = false,
-                    isDialedIn = false,
-                    timerElapsedMillis = 0L,
-                    showStirReminder = false,
-                    loadedFromLabel = if (isFilter) "Filter brew logged • ready for next pour" else "Shot logged • ready for next pull"
+            _activeBrew.value = if (isFilter) {
+                ActiveBrewState(
+                    brewMode = BrewMode.FILTER,
+                    brewStep = BrewStep.EXTRACTION,
+                    selectedBeanId = selectedBean?.id,
+                    customCoffeeName = selectedBean?.name ?: state.customCoffeeName,
+                    grindSize = "19.0",
+                    doseGrams = 12.0,
+                    yieldGrams = 200.0,
+                    temperatureCelsius = 91.0,
+                    pourCount = 5,
+                    timeSeconds = 190.0,
+                    filterDripper = FilterDripper.HARIO_V60_01,
+                    filterPaper = FilterPaper.CAFEC_ABACA,
+                    loadedFromLabel = "V60 preset • 12g / 200g • 5 pours"
+                )
+            } else {
+                ActiveBrewState(
+                    brewMode = BrewMode.ESPRESSO,
+                    brewStep = BrewStep.EXTRACTION,
+                    selectedBeanId = selectedBean?.id,
+                    customCoffeeName = selectedBean?.name ?: state.customCoffeeName,
+                    loadedFromLabel = "Substance Bloom preset • 20g → 54g • 91°C"
                 )
             }
             _snackbarMessage.value = when {
@@ -800,6 +830,7 @@ class BrewLedgerViewModel(
                 isFilter -> "Filter brew saved to BrewLog"
                 else -> "Espresso shot saved to BrewLog"
             }
+            onLogged()
         }
     }
 
